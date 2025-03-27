@@ -4,14 +4,17 @@ local spawns = require('util.spawns')
 
 local ground = mq.TLO.Ground
 
-local spawn_type = "Drop"
+local spawn_types = {"Drop", "Evergreen Leaf"}
 local invalid_spawns = {}
 
 
-if not mq.TLO.Plugin("MQ2Nav").IsLoaded() then mq.cmd('/plugin MQ2Nav load noauto') end
+if not mq.TLO.Plugin("MQ2Nav").IsLoaded()
+then
+    mq.cmd('/plugin MQ2Nav load noauto')
+end
 
 while true do
-    local closest_spawn = spawns.get_closest_spawn(spawn_type, invalid_spawns)
+    local closest_spawn = spawns.get_closest_spawn(spawn_types, invalid_spawns)
     if closest_spawn ~= nil
     then
         local spawn = ground.Search(closest_spawn)
@@ -29,7 +32,7 @@ while true do
                 spawns.grab_spawn(spawn)
             else
                 table.insert(invalid_spawns, spawn.ID())
-                print("Unable to navigate to item ", spawn.DisplayName())
+                print("Unable to navigate to ground spawn: ", spawn.DisplayName())
             end
         end
     else

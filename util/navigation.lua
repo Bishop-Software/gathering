@@ -22,7 +22,7 @@ function navigation.navigate(X, Y, Z)
     local path_exists = tostring(nav.PathExists(string.format("locxyz %s", coordinates)))
     if not nav.Active() and string_to_boolean(path_exists)
     then
-        mq.cmdf("/nav locxyz %s | distance=%s", coordinates, grab_distance)
+        mq.cmdf("/squelch /nav locxyz %s | distance=%s", coordinates, grab_distance)
         return true
     end
     return false
