@@ -1,7 +1,7 @@
 local mq = require('mq')
 
 local nav = mq.TLO.Navigation
-local grab_distance = 19
+local grab_distance = 18
 
 local navigation = {}
 
