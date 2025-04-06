@@ -92,18 +92,12 @@ function spawns.grab_spawn(spawn)
 end
 
 function spawns.get_spawn_list()
-    local all_spawn_names = {}
-    local count = get_spawn_count('')
-    local spawn_name = ground.First.DisplayName()
-    if count > 0
-    then
-        while spawn_name ~= nil
-        do
-            table.insert(all_spawn_names, spawn_name)
-            spawn_name = ground.Next.DisplayName()
-        end
+    local all_spawn_ids = get_spawn_ids('')
+    for _, value in ipairs(all_spawn_ids)
+    do
+        local spawn_name = ground.Search(value)
+        print("Ground spawn found: ", spawn_name)
     end
-    return all_spawn_names
 end
 
 return spawns

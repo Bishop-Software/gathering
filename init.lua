@@ -38,15 +38,6 @@ local function collect_spawns()
     end
 end
 
-local function list_spawns()
-    local all_spawn_names = {}
-    all_spawn_names = spawns.get_spawn_list()
-    for _, value in ipairs(all_spawn_names)
-    do
-        print("Ground spawn found: ", value)
-    end
-end
-
 local function stop()
     terminate = true
 end
@@ -59,7 +50,7 @@ end
 print(zone.ShortName)
 
 mq.bind("/gather", collect_spawns)
-mq.bind("/gatherlist", list_spawns)
+mq.bind("/gatherlist", spawns.get_spawn_list)
 mq.bind("/gatherstop", stop)
 
 while not terminate
