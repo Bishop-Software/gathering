@@ -4,99 +4,64 @@ local cursor = mq.TLO.Cursor
 
 local spawns = {}
 
-local function get_spawn_count(type)
-    local count = tostring(mq.TLO.GroundItemCount(type))
-    return tonumber(count)
-end
-
 local function get_spawn_ids(type)
-    local all_spawn_ids = {}
-    local count = get_spawn_count(type)
-    local spawn_id = ground.First.ID()
-    if count > 0
-    then
-        while spawn_id ~= nil
-        do
-            table.insert(all_spawn_ids, spawn_id)
-            spawn_id = ground.Next.ID()
-        end
+    local ids = {}
+    local count = tonumber(tostring(mq.TLO.GroundItemCount(type)))
+    local id = ground.First.ID()
+    while count > 0 and id do
+        table.insert(ids, id)
+        id = ground.Next.ID()
     end
-    return all_spawn_ids
+    return ids
 end
 
 local function get_all_spawn_ids(types)
-    local all_spawn_ids = {}
-    for _, value in ipairs(types) do
-        table.insert(all_spawn_ids, get_spawn_ids(value))
+    local all = {}
+    for _, t in ipairs(types) do
+        table.insert(all, get_spawn_ids(t))
     end
-    return all_spawn_ids
+    return all
 end
 
-local function is_invalid_spawn_id(id, invalid_spawns)
-    for _, invalid_id in pairs(invalid_spawns)
-    do
-        if invalid_id == id
-        then
-            return true
-        end
+local function is_invalid(id, invalids)
+    for _, invalid in ipairs(invalids) do
+        if invalid == id then return true end
     end
     return false
 end
 
-local function get_valid_spawn_id(spawn_ids, invalid_spawns)
-    for _, id in ipairs(spawn_ids)
-    do
-        if not is_invalid_spawn_id(id, invalid_spawns)
-        then
-            return id
-        end
-    end
-    return nil
-end
-
-local function determine_closest_spawn(all_spawn_ids, invalid_spawns)
-    local valid_spawns = {}
-    for _, spawn_ids in ipairs(all_spawn_ids)
-    do
-        local valid_spawn = get_valid_spawn_id(spawn_ids, invalid_spawns)
-        if valid_spawn ~= nil
-        then
-            local valid_spawn_data = ground.Search(valid_spawn)
-            local spawn_data = {spawn_id = valid_spawn_data.ID(), distance = valid_spawn_data.Distance3D()}
-            table.insert(valid_spawns, spawn_data)
-        end
-    end
-    table.sort(valid_spawns, function (a, b)
-        return a["distance"] < b["distance"]
-    end)
-    if next(valid_spawns) ~=nil
-    then
-        return valid_spawns[1]["spawn_id"]
-    else
-        return nil
+local function first_valid(spawn_ids, invalids)
+    for _, id in ipairs(spawn_ids) do
+        if not is_invalid(id, invalids) then return id end
     end
 end
 
-function spawns.get_closest_spawn(types, invalid_spawns)
-    local all_spawn_ids = get_all_spawn_ids(types)
-    return determine_closest_spawn(all_spawn_ids, invalid_spawns)
+local function closest_spawn(all_spawn_ids, invalids)
+    local valid = {}
+    for _, ids in ipairs(all_spawn_ids) do
+        local id = first_valid(ids, invalids)
+        if id then
+            local data = ground.Search(id)
+            table.insert(valid, {id = data.ID(), dist = data.Distance3D()})
+        end
+    end
+    table.sort(valid, function(a, b) return a.dist < b.dist end)
+    return valid[1] and valid[1].id or nil
+end
+
+function spawns.get_closest_spawn(types, invalids)
+    return closest_spawn(get_all_spawn_ids(types), invalids)
 end
 
 function spawns.grab_spawn(spawn)
     spawn.Grab()
     mq.delay("1s")
-    if cursor.ID()
-    then
-        mq.cmd("/autoinventory")
-    end
+    if cursor.ID() then mq.cmd("/autoinventory") end
 end
 
 function spawns.get_spawn_list()
-    local all_spawn_ids = get_spawn_ids('')
-    for _, value in ipairs(all_spawn_ids)
-    do
-        local spawn_name = ground.Search(value)
-        print("Ground spawn found: ", spawn_name)
+    for _, id in ipairs(get_spawn_ids('')) do
+        print("Ground spawn found: ", ground.Search(id))
     end
 end
 

@@ -5,7 +5,7 @@ local spawns = require('util.spawns')
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
-local spawn_types = {"Drop", "Glowing Globe", "Evergreen Leaf"}
+local spawn_types = {"Drop", "Glowing Globe", "Evergreen Leaf", "Yew Leaf"}
 local invalid_spawns = {}
 local terminate = false
 
