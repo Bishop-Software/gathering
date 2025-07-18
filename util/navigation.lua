@@ -21,4 +21,10 @@ function navigation.navigate(X, Y, Z)
     return false
 end
 
+function navigation.stop()
+    if nav.Active() then
+        mq.cmd("/squelch /nav stop")
+    end
+end
+
 return navigation
