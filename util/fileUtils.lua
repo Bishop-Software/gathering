@@ -1,7 +1,8 @@
 local mq = require('mq')
 local lip = require('lib.LIP')
+local utils = require('util.utils')
 
-local fileUtils = {
+local fileutils = {
     ini_file = ('%s/gathering_%s_%s.ini'):format(mq.configDir, mq.TLO.EverQuest.Server(), mq.TLO.Me.CleanName())
 }
 
@@ -14,7 +15,7 @@ local function table_has_value(table, value)
     return false
 end
 
-function fileUtils.file_exists(path)
+function fileutils.file_exists(path)
     local f = io.open(path, "r")
     if f then
         f:close()
@@ -23,29 +24,50 @@ function fileUtils.file_exists(path)
     return false
 end
 
-function fileUtils.load_ini_file()
-    if fileUtils.file_exists(fileUtils.ini_file) then
-        return lip.load(fileUtils.ini_file)
+function fileutils.load_ini_file()
+    if fileutils.file_exists(fileutils.ini_file) then
+        return lip.load(fileutils.ini_file)
     else
-        print("No file found, creating default configuration.")
+        print("\ar No file found, creating default configuration.\ax")
         local default_config = {global = {SpawnList = ""}}
-        lip.save(fileUtils.ini_file, default_config)
+        lip.save(fileutils.ini_file, default_config)
         return default_config
     end
 end
 
-function fileUtils.add_spawn_to_config(zone_spawn_config, zone, spawn_name)
-    if not zone_spawn_config[zone] then
-        zone_spawn_config[zone] = {spawn_name}
-    elseif not table_has_value(zone_spawn_config[zone], spawn_name) then
-        table.insert(zone_spawn_config[zone], spawn_name)
+function fileutils.add_spawn_to_config(spawn_config, zone_name, spawn_name)
+    if not spawn_config[zone_name] then
+        spawn_config[zone_name] = {SpawnList = spawn_name}
+        lip.save(fileutils.ini_file, spawn_config)
+        print("\ag Added spawn to: \aw", zone_name, "\ag configuration: \aw", spawn_name)
     else
-        print("Spawn already exists in configuration: ", spawn_name)
-        return zone_spawn_config
+        local zone_table = utils.split(spawn_config[zone_name].SpawnList, ",")
+        if(not table_has_value(zone_table, spawn_name)) then
+            table.insert(zone_table, spawn_name)
+            spawn_config[zone_name].SpawnList = table.concat(zone_table, ",")
+            lip.save(fileutils.ini_file, spawn_config)
+            print("\ag Added spawn to: \aw", zone_name, "\ag configuration: \aw", spawn_name)
+        else
+            print("\ar Spawn already exists in: \aw", zone_name, "\ar configuration: \aw", spawn_name)
+        end
     end
-    lip.save(fileUtils.ini_file, zone_spawn_config)
-    print("Spawn added to configuration: ", spawn_name)
-    return zone_spawn_config
+    return spawn_config 
 end
 
-return fileUtils
+function fileutils.remove_spawn_from_config(spawn_config, zone_name, spawn_name)
+    if spawn_config[zone_name] then
+        local zone_table = utils.split(spawn_config[zone_name].SpawnList, ",")
+        if(table_has_value(zone_table, spawn_name)) then
+            table.remove(zone_table, spawn_name)
+            spawn_config[zone_name].SpawnList = table.concat(zone_table, ",")
+            lip.save(fileutils.ini_file, spawn_config)
+            print("\ag Removed spawn from: \aw", zone_name, "\ag configuration: \aw", spawn_name)
+        else
+            print("\ar Spawn not found in: \aw", zone_name, "\ar configuration: \aw", spawn_name)
+        end
+    else
+        print("\ar No configuration found for zone: \aw", zone_name)
+    end
+end
+
+return fileutils

@@ -1,5 +1,6 @@
 local mq = require('mq')
-local fileUtils = require('util.fileUtils')
+local fileUtils = require('util.fileutils')
+local utils = require('util.utils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
 
@@ -9,7 +10,16 @@ local zone = mq.TLO.Zone
 local spawn_config = {}
 local zone_spawns = {}
 local invalid_spawns = {}
-local exit = false
+local current_spawn = nil
+local stopped = false
+
+local function initialize_zone_spawns()
+    print("\ag Gathering global spawns: \aw", spawn_config.global.SpawnList or "")
+    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
+    print("\ag Gathering zone spawns: \aw", spawn_config[zone.ShortName()].SpawnList or "")
+    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
+    return utils.merge_tables(zone_spawn_table, global_spawn_table)
+end
 
 local function collect_spawns()
     while true do
@@ -17,37 +27,63 @@ local function collect_spawns()
         if not closest_id then
             mq.delay('10s')
         else
-            local spawn = ground.Search(closest_id)
-            local dist = spawn.Distance3D()
+            current_spawn = ground.Search(closest_id)
+            local dist = current_spawn.Distance3D()
             if dist and dist <= nav.get_grab_distance() then
-                spawns.grab_spawn(spawn)
+                spawns.grab_spawn(current_spawn)
             elseif dist then
-                if nav.navigate(spawn.X(), spawn.Y(), spawn.Z()) then
+                if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
                     while nav.nav_active() do mq.delay(50) end
-                    spawns.grab_spawn(spawn)
+                    spawns.grab_spawn(current_spawn)
                 else
-                    table.insert(invalid_spawns, spawn.ID())
-                    print("Unable to navigate to ground spawn: ", spawn.DisplayName())
+                    table.insert(invalid_spawns, current_spawn.ID())
+                    print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
                 end
             end
         end
     end
 end
 
-local function exit_handler()
-    exit = true
-    nav.stop()
+local function stop_handler()
+    stopped = true
+    if nav.nav_active() then
+        nav.stop()
+    end
     mq.unbind("/gather")
 end
 
-local function bind_gather(command)
-    print("Gathering command received: ", command)
+local function bind_gather(...)
+    local arguments = {...}
+    local command = table.remove(arguments, 1)
+    local spawn_name = table.concat(arguments, " ")
     if command == nil then
         collect_spawns()
+    elseif command == "invalidate" then
+        if current_spawn then
+            table.insert(invalid_spawns, current_spawn.ID())
+            if nav.nav_active() then
+                nav.stop()
+            end
+            print("\ar Invalidated current spawn: \aw", current_spawn.DisplayName())
+            current_spawn = nil
+        else
+            print("\ar No current spawn to invalidate.\ax")
+        end
+    elseif command == "clear" then
+        invalid_spawns = {}
+        print("\ag Invalid spawns cleared.\ax")
     elseif command == "list" then
         spawns.get_spawn_list()
     elseif command == "stop" then
-        exit_handler()
+        stop_handler()
+    elseif command == "add" and spawn_name then
+        spawn_config = fileUtils.add_spawn_to_config(spawn_config, zone.ShortName(), spawn_name)
+    elseif command == "remove" and spawn_name then
+        spawn_config = fileUtils.remove_spawn_from_config(spawn_config, zone.ShortName(), spawn_name)
+    elseif command == "addglobal" then
+        spawn_config = fileUtils.add_spawn_to_config(spawn_config, "global", spawn_name)
+    elseif command == "removeglobal" and spawn_name then
+        spawn_config = fileUtils.remove_spawn_from_config(spawn_config, "global", spawn_name)
     end
 end
 
@@ -59,11 +95,11 @@ local function setup()
 end
 
 setup()
+print("\ag Gathering in zone: \aw", zone.ShortName)
 spawn_config = fileUtils.load_ini_file()
-print("Gathering in zone: ", zone.ShortName)
+zone_spawns = initialize_zone_spawns()
 
-while not exit
- do
+while not stopped do
     mq.doevents()
     mq.delay(1)
 end

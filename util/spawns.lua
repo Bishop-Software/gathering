@@ -61,7 +61,7 @@ end
 
 function spawns.get_spawn_list()
     for _, id in ipairs(get_spawn_ids('')) do
-        print("Ground spawn found: ", ground.Search(id))
+        print("\ag Ground spawn found: \aw", ground.Search(id))
     end
 end
 
