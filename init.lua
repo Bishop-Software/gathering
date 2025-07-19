@@ -1,5 +1,4 @@
 local mq = require('mq')
-local lip = require('lib.LIP')
 local fileUtils = require('util.fileUtils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
@@ -7,24 +6,14 @@ local spawns = require('util.spawns')
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
-local zone_spawn_config = {}
+local spawn_config = {}
+local zone_spawns = {}
 local invalid_spawns = {}
 local exit = false
 
-local function load_ini_file()
-    local ini_file = ('%s/gathering_%s_%s.ini'):format(mq.configDir, mq.TLO.EverQuest.Server(), mq.TLO.Me.CleanName())
-    if fileUtils.file_exists(ini_file) then
-        zone_spawn_config = lip.load(ini_file)
-    else
-        table.insert(zone_spawn_config, "Drop") -- Default item to gather if no config exists
-        -- {"Drop", "Glowing Globe", "Evergreen Leaf", "Yew Leaf"}
-        print("No configuration file found, using default item: Drop")
-    end
-end
-
 local function collect_spawns()
     while true do
-        local closest_id = spawns.get_closest_spawn(zone_spawn_config, invalid_spawns)
+        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
         if not closest_id then
             mq.delay('10s')
         else
@@ -52,28 +41,26 @@ local function exit_handler()
 end
 
 local function bind_gather(command)
+    print("Gathering command received: ", command)
     if command == nil then
         collect_spawns()
     elseif command == "list" then
         spawns.get_spawn_list()
-    elseif command == "exit" then
+    elseif command == "stop" then
         exit_handler()
     end
 end
 
-local function init()
+local function setup()
     if not mq.TLO.Plugin("MQ2Nav").IsLoaded() then
         mq.cmd('/plugin MQ2Nav load noauto')
     end
     mq.bind("/gather", bind_gather)
 end
 
-init()
-load_ini_file()
-print("Gathering ground spawns in zone: ", zone.ShortName)
-for i, item in ipairs(zone_spawn_config) do
-    print(i, item)
-end
+setup()
+spawn_config = fileUtils.load_ini_file()
+print("Gathering in zone: ", zone.ShortName)
 
 while not exit
  do
