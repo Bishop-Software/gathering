@@ -35,6 +35,14 @@ function fileutils.load_ini_file()
     end
 end
 
+function fileutils.add_zone_if_missing(spawn_config, zone_name)
+    if not spawn_config[zone_name] then
+        spawn_config[zone_name] = {SpawnList = ""}
+        lip.save(fileutils.ini_file, spawn_config)
+        print("\ag Added missing zone to configuration: \aw", zone_name)
+    end
+end
+
 function fileutils.add_spawn_to_config(spawn_config, zone_name, spawn_name)
     if not spawn_config[zone_name] then
         spawn_config[zone_name] = {SpawnList = spawn_name}
@@ -51,7 +59,7 @@ function fileutils.add_spawn_to_config(spawn_config, zone_name, spawn_name)
             print("\ar Spawn already exists in: \aw", zone_name, "\ar configuration: \aw", spawn_name)
         end
     end
-    return spawn_config 
+    return spawn_config
 end
 
 function fileutils.remove_spawn_from_config(spawn_config, zone_name, spawn_name)

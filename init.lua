@@ -13,15 +13,25 @@ local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
 
+local function load_file()
+    spawn_config = fileUtils.load_ini_file()
+    print("\ag Current global spawn list: \aw", spawn_config.global.SpawnList or "")
+    if spawn_config[zone.ShortName()] then
+        print("\ag Current zone spawn list: \aw", spawn_config[zone.ShortName()].SpawnList or "")
+    else
+        print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
+        fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
+    end
+end
+
 local function initialize_zone_spawns()
-    print("\ag Gathering global spawns: \aw", spawn_config.global.SpawnList or "")
-    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
-    print("\ag Gathering zone spawns: \aw", spawn_config[zone.ShortName()].SpawnList or "")
-    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
+    local global_spawn_table = utils.split(spawn_config.global.SpawnList, "") or {}
+    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, "") or {}
     return utils.merge_tables(zone_spawn_table, global_spawn_table)
 end
 
 local function collect_spawns()
+    zone_spawns = initialize_zone_spawns()
     while true do
         local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
         if not closest_id then
@@ -95,9 +105,8 @@ local function setup()
 end
 
 setup()
-print("\ag Gathering in zone: \aw", zone.ShortName)
-spawn_config = fileUtils.load_ini_file()
-zone_spawns = initialize_zone_spawns()
+print("\ag Gathering ready for zone: \aw", zone.ShortName)
+load_file()
 
 while not stopped do
     mq.doevents()

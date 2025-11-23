@@ -6,7 +6,7 @@ local spawns = {}
 
 local function get_spawn_ids(type)
     local ids = {}
-    local count = tonumber(tostring(mq.TLO.GroundItemCount(type)))
+    local count = mq.TLO.GroundItemCount(type)()
     local id = ground.First.ID()
     while count > 0 and id do
         table.insert(ids, id)
