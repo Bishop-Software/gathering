@@ -13,7 +13,7 @@ local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
 
-local function load_file()
+local function load_ini()
     spawn_config = fileUtils.load_ini_file()
     print("\ag Current global spawn list: \aw", spawn_config.global.SpawnList or "")
     if spawn_config[zone.ShortName()] then
@@ -105,12 +105,9 @@ local function setup()
 end
 
 setup()
+load_ini()
 print("\ag Gathering ready for zone: \aw", zone.ShortName)
-load_file()
-
 while not stopped do
     mq.doevents()
     mq.delay(1)
 end
-
-
