@@ -25,8 +25,8 @@ local function load_ini()
 end
 
 local function initialize_zone_spawns()
-    local global_spawn_table = utils.split(spawn_config.global.SpawnList, "") or {}
-    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, "") or {}
+    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
+    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
     return utils.merge_tables(zone_spawn_table, global_spawn_table)
 end
 
