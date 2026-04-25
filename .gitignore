@@ -40,3 +40,7 @@ luac.out
 *.hex
 
 .vscode
+
+# Claude
+.claude
+CLAUDE.md
