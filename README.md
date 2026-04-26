@@ -17,7 +17,7 @@ Copy the `gathering` folder into your MQ Lua directory:
 
 ## Usage
 
-Start the plugin from the MQ2 console:
+Start the plugin via:
 
 ```
 /lua run gathering
