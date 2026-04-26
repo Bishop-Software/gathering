@@ -3,7 +3,10 @@ local lip = require('lib.LIP')
 local utils = require('util.utils')
 
 local fileutils = {
-    ini_file = ('%s/gathering_%s_%s.ini'):format(mq.configDir, mq.TLO.EverQuest.Server(), mq.TLO.Me.CleanName())
+    ini_file = ('%s/gathering_%s.ini'):format(
+        mq.configDir,
+        mq.TLO.EverQuest.Server():gsub('%.', '_')
+    )
 }
 
 local function table_has_value(table, value)

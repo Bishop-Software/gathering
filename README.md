@@ -9,7 +9,7 @@ A Lua plugin for [MacroQuest](https://macroquest.org/) that automatically finds,
 
 ## Installation
 
-Copy the `gathering` folder into your MQ2 Lua directory:
+Copy the `gathering` folder into your MQ Lua directory:
 
 ```
 <MQRoot>/lua/gathering/
@@ -46,10 +46,10 @@ Then begin gathering:
 
 ## Configuration
 
-Settings are stored per character in your MQ2 config directory:
+Settings are stored per server in your MQ2 config directory:
 
 ```
-<MQ2Root>/config/gathering_<SERVER>_<CHARACTER>.ini
+<MQ2Root>/config/gathering_<SERVER>.ini
 ```
 
 The file is created automatically on first run. Spawn names are case-sensitive and match the in-game display name of the ground item.
