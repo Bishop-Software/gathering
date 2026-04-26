@@ -13,7 +13,7 @@ function navigation.nav_active()
 end
 
 function navigation.navigate(X, Y, Z)
-    local coordinates = string.format("%d %d %d", X, Y, Z)
+    local coordinates = string.format("%.4f %.4f %.4f", X, Y, Z)
     if not nav.Active() and nav.PathExists(string.format("locxyz %s", coordinates))() then
         mq.cmdf("/squelch /nav locxyz %s | distance=%s", coordinates, grab_distance)
         return true

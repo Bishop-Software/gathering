@@ -66,7 +66,9 @@ function fileutils.remove_spawn_from_config(spawn_config, zone_name, spawn_name)
     if spawn_config[zone_name] then
         local zone_table = utils.split(spawn_config[zone_name].SpawnList, ",")
         if(table_has_value(zone_table, spawn_name)) then
-            table.remove(zone_table, spawn_name)
+            for i, v in ipairs(zone_table) do
+                if v == spawn_name then table.remove(zone_table, i) break end
+            end
             spawn_config[zone_name].SpawnList = table.concat(zone_table, ",")
             lip.save(fileutils.ini_file, spawn_config)
             print("\ag Removed spawn from: \aw", zone_name, "\ag configuration: \aw", spawn_name)
@@ -76,6 +78,7 @@ function fileutils.remove_spawn_from_config(spawn_config, zone_name, spawn_name)
     else
         print("\ar No configuration found for zone: \aw", zone_name)
     end
+    return spawn_config
 end
 
 return fileutils

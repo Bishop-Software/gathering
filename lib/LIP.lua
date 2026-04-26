@@ -39,8 +39,8 @@ function LIP.load(fileName)
 			section = tonumber(tempSection) and tonumber(tempSection) or tempSection;
 			data[section] = data[section] or {};
 		end
-		local param, value = line:match('^([%w|_]+)%s-=%s-(.+)$');
-		if(param and value ~= nil)then
+		local param, value = line:match('^([%w|_]+)%s-=%s-(.*)$');
+		if(param)then
 			if(tonumber(value))then
 				value = tonumber(value);
 			elseif(value == 'true')then

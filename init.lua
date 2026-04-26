@@ -31,8 +31,8 @@ local function initialize_zone_spawns()
 end
 
 local function collect_spawns()
-    zone_spawns = initialize_zone_spawns()
-    while true do
+    while not stopped do
+        zone_spawns = initialize_zone_spawns()
         local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
         if not closest_id then
             mq.delay('10s')
@@ -43,7 +43,7 @@ local function collect_spawns()
                 spawns.grab_spawn(current_spawn)
             elseif dist then
                 if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
-                    while nav.nav_active() do mq.delay(50) end
+                    while nav.nav_active() and not stopped do mq.delay(50) end
                     spawns.grab_spawn(current_spawn)
                 else
                     table.insert(invalid_spawns, current_spawn.ID())
@@ -52,6 +52,25 @@ local function collect_spawns()
             end
         end
     end
+end
+
+local function print_help()
+    print("\ag ============ Gathering Help ============")
+    print("\ay  Gathering:")
+    print("\aw    /gather                \ag Start gathering loop")
+    print("\aw    /gather stop           \ag Stop gathering")
+    print("\ay  Zone Config:")
+    print("\aw    /gather add <name>     \ag Add spawn to current zone")
+    print("\aw    /gather remove <name>  \ag Remove spawn from current zone")
+    print("\ay  Global Config:")
+    print("\aw    /gather addglobal <name>    \ag Add spawn to all zones")
+    print("\aw    /gather removeglobal <name> \ag Remove spawn from all zones")
+    print("\ay  Utility:")
+    print("\aw    /gather invalidate     \ag Skip current spawn")
+    print("\aw    /gather clear          \ag Clear skipped spawns")
+    print("\aw    /gather list           \ag List all ground spawns")
+    print("\aw    /gather help           \ag Show this help")
+    print("\ag ========================================")
 end
 
 local function stop_handler()
@@ -68,6 +87,8 @@ local function bind_gather(...)
     local spawn_name = table.concat(arguments, " ")
     if command == nil then
         collect_spawns()
+    elseif command == "help" then
+        print_help()
     elseif command == "invalidate" then
         if current_spawn then
             table.insert(invalid_spawns, current_spawn.ID())
@@ -86,13 +107,13 @@ local function bind_gather(...)
         spawns.get_spawn_list()
     elseif command == "stop" then
         stop_handler()
-    elseif command == "add" and spawn_name then
+    elseif command == "add" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, zone.ShortName(), spawn_name)
-    elseif command == "remove" and spawn_name then
+    elseif command == "remove" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, zone.ShortName(), spawn_name)
-    elseif command == "addglobal" then
+    elseif command == "addglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, "global", spawn_name)
-    elseif command == "removeglobal" and spawn_name then
+    elseif command == "removeglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, "global", spawn_name)
     end
 end
@@ -106,7 +127,8 @@ end
 
 setup()
 load_ini()
-print("\ag Gathering ready for zone: \aw", zone.ShortName)
+print_help()
+print("\ag Gathering ready for zone: \aw", zone.ShortName())
 while not stopped do
     mq.doevents()
     mq.delay(1)
