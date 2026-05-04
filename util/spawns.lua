@@ -15,42 +15,41 @@ local function get_spawn_ids(type)
     return ids
 end
 
-local function get_all_spawn_ids(types)
-    local all = {}
-    for _, t in ipairs(types) do
-        table.insert(all, get_spawn_ids(t))
-    end
-    return all
-end
-
-local function is_invalid(id, invalids)
+local function closest_spawn(types, invalids)
+    -- Convert invalids to a set for O(1) lookup
+    local invalid_set = {}
     for _, invalid in ipairs(invalids) do
-        if invalid == id then return true end
+        invalid_set[invalid] = true
     end
-    return false
-end
-
-local function first_valid(spawn_ids, invalids)
-    for _, id in ipairs(spawn_ids) do
-        if not is_invalid(id, invalids) then return id end
-    end
-end
-
-local function closest_spawn(all_spawn_ids, invalids)
-    local valid = {}
-    for _, ids in ipairs(all_spawn_ids) do
-        local id = first_valid(ids, invalids)
-        if id then
-            local data = ground.Search(id)
-            table.insert(valid, {id = data.ID(), dist = data.Distance3D()})
+    
+    local closest_id = nil
+    local closest_dist = math.huge
+    
+    -- Single pass through all types, tracking minimum distance
+    for _, t in ipairs(types) do
+        if mq.TLO.GroundItemCount(t)() > 0 then
+            local id = ground.First.ID()
+            while id do
+                if not invalid_set[id] then
+                    local data = ground.Search(tostring(id))
+                    if data then
+                        local dist = data.Distance3D()
+                        if dist and dist < closest_dist then
+                            closest_id = id
+                            closest_dist = dist
+                        end
+                    end
+                end
+                id = ground.Next.ID()
+            end
         end
     end
-    table.sort(valid, function(a, b) return a.dist < b.dist end)
-    return valid[1] and valid[1].id or nil
+    
+    return closest_id
 end
 
 function spawns.get_closest_spawn(types, invalids)
-    return closest_spawn(get_all_spawn_ids(types), invalids)
+    return closest_spawn(types, invalids)
 end
 
 function spawns.grab_spawn(spawn)

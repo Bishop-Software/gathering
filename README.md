@@ -31,14 +31,28 @@ Then begin gathering:
 
 ## Commands
 
+### Control
+
 | Command | Description |
 |---|---|
 | `/gather` | Start the gathering loop |
-| `/gather stop` | Stop gathering |
+| `/gather stop` | Stop gathering and unbind the command |
+| `/gather pause` | Pause gathering (stops movement and item grabbing, can be resumed) |
+| `/gather resume` | Resume gathering from paused state |
+
+### Configuration
+
+| Command | Description |
+|---|---|
 | `/gather add <name>` | Add a spawn to the current zone's list |
 | `/gather remove <name>` | Remove a spawn from the current zone's list |
 | `/gather addglobal <name>` | Add a spawn to the global list (all zones) |
 | `/gather removeglobal <name>` | Remove a spawn from the global list |
+
+### Utility
+
+| Command | Description |
+|---|---|
 | `/gather invalidate` | Mark the current target spawn as unreachable and skip it |
 | `/gather clear` | Clear all skipped spawns |
 | `/gather list` | Print all visible ground spawns in the current zone |
@@ -67,6 +81,25 @@ SpawnList=Drop12539
 
 Both lists are merged when gathering starts. Changes made via `/gather add` and `/gather remove` are saved immediately and take effect on the next loop iteration without restarting.
 
+## Architecture
+
+The plugin uses a **coroutine-based asynchronous design** to keep the command handler responsive while gathering runs continuously:
+
+- **Main Event Loop** — The top-level loop in `init.lua` checks for commands and resumes the gathering coroutine on each MQ iteration
+- **Gathering Coroutine** — A long-running task that searches for spawns, navigates, and grabs items, yielding control back to the main loop on each iteration
+- **Non-blocking Commands** — All `/gather` commands return immediately; pause/resume state is checked during coroutine execution
+
+This design ensures that you can pause, resume, or stop gathering at any time without delays, and commands remain responsive even during long pathfinding operations.
+
+### File Organization
+
+- **init.lua** — Main entry point, command handler, and gathering loop orchestration
+- **util/spawns.lua** — Spawn detection and item interaction logic
+- **util/navigation.lua** — Wrapper around MQ2Nav for movement and pathfinding
+- **util/fileutils.lua** — INI configuration file loading and saving
+- **util/utils.lua** — Helper functions for string/table manipulation
+- **lib/LIP.lua** — Third-party Lua INI parser (do not modify)
+
 ## How It Works
 
 On each loop iteration the plugin:
@@ -78,6 +111,48 @@ On each loop iteration the plugin:
 5. If a path cannot be found, the spawn is skipped for the session (cleared with `/gather clear`)
 
 When no matching spawns are present the plugin waits 10 seconds before checking again.
+
+### Pause and Resume
+
+Pausing is fully safe and responsive:
+
+- `/gather pause` immediately stops the gathering loop without attempting to grab the current target
+- Navigation is halted gracefully
+- `/gather resume` continues from where you left off
+- The pause state is checked before every action, ensuring no items are grabbed while paused
+
+### Logging
+
+When targeting a spawn, the plugin logs detailed information:
+
+```
+Going for spawn: <item name> at location: <X>, <Y>, <Z> distance: <dist>
+```
+
+This helps you monitor what the plugin is doing and diagnose any navigation or spawn detection issues.
+
+## Troubleshooting
+
+### Plugin doesn't load
+- Verify MacroQuest is installed and running EverQuest
+- Ensure the `gathering` folder is in `<MQRoot>/lua/`
+- Check that you're using `/lua run gathering` (not just `/lua gathering`)
+
+### Items aren't being picked up
+- Use `/gather list` to see if ground items are visible to the plugin
+- Verify spawn names in your config match the in-game item names exactly (case-sensitive)
+- Use `/gather invalidate` if the plugin keeps trying the same unreachable spawn
+- Check the console output for "Going for spawn" messages to see what the plugin is targeting
+
+### MQ2Nav errors
+- MQ2Nav is loaded automatically, but verify it's enabled: `/plugin MQ2Nav`
+- Ensure navigation is available in the current zone
+- If pathfinding fails, the spawn is marked invalid and the plugin moves on to the next target
+
+### Configuration not updating
+- Changes via `/gather add`/`remove` are saved to disk immediately
+- Verify your config file exists in `<MQ2Root>/config/gathering_<SERVER>.ini`
+- Check file permissions if you're having trouble saving
 
 ## License
 
