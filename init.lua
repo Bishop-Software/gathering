@@ -126,8 +126,8 @@ local function setup()
 end
 
 setup()
-load_ini()
 print_help()
+load_ini()
 print("\ag Gathering ready for zone: \aw", zone.ShortName())
 while not stopped do
     mq.doevents()
