@@ -9,15 +9,6 @@ local fileutils = {
     )
 }
 
-local function table_has_value(table, value)
-    for _, v in ipairs(table) do
-        if v == value then
-            return true
-        end
-    end
-    return false
-end
-
 local function table_to_set(table)
     local set = {}
     for _, v in ipairs(table) do

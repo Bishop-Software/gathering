@@ -1,5 +1,3 @@
-local mq = require('mq')
-
 local utils = {}
 
 function utils.split(input, delimiter)

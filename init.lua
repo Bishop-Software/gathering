@@ -14,6 +14,7 @@ local stopped = false
 local paused = false
 local gathering = false
 local gather_coroutine = nil
+local current_zone = nil
 
 local function load_ini()
     spawn_config = fileUtils.load_ini_file()
@@ -71,7 +72,12 @@ local function collect_spawns_worker()
                             nav.stop()
                         end
                         if not paused then
-                            spawns.grab_spawn(current_spawn)
+                            local live_spawn = ground.Search(tostring(closest_id))
+                            if live_spawn then
+                                spawns.grab_spawn(live_spawn)
+                            else
+                                print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
+                            end
                         end
                     else
                         table.insert(invalid_spawns, current_spawn.ID())
@@ -178,10 +184,17 @@ end
 setup()
 print_help()
 load_ini()
-print("\ag Gathering ready for zone: \aw", zone.ShortName())
+current_zone = zone.ShortName()
+print("\ag Gathering ready for zone: \aw", current_zone)
 while not stopped do
     mq.doevents()
-    -- Resume gathering coroutine if it's suspended
+    local new_zone = zone.ShortName()
+    if new_zone ~= current_zone then
+        current_zone = new_zone
+        invalid_spawns = {}
+        load_ini()
+        print("\ag Zone changed, now gathering in: \aw", current_zone)
+    end
     if gather_coroutine and coroutine.status(gather_coroutine) == "suspended" then
         coroutine.resume(gather_coroutine)
     end
