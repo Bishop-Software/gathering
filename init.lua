@@ -8,6 +8,7 @@ local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
 local spawn_config = {}
+local zone_spawns = {}
 local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
@@ -15,6 +16,12 @@ local paused = false
 local gathering = false
 local gather_coroutine = nil
 local current_zone = nil
+
+local function refresh_zone_spawns()
+    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
+    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
+    zone_spawns = utils.merge_tables(zone_spawn_table, global_spawn_table)
+end
 
 local function load_ini()
     spawn_config = fileUtils.load_ini_file()
@@ -25,12 +32,7 @@ local function load_ini()
         print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
         fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
     end
-end
-
-local function initialize_zone_spawns()
-    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
-    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
-    return utils.merge_tables(zone_spawn_table, global_spawn_table)
+    refresh_zone_spawns()
 end
 
 local function collect_spawns_worker()
@@ -40,7 +42,7 @@ local function collect_spawns_worker()
             coroutine.yield()
         end
         
-        local closest_id = spawns.get_closest_spawn(initialize_zone_spawns(), invalid_spawns)
+        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
         
         if not closest_id then
             -- No spawn found, wait before retrying (yield 200 times ~= 10 seconds at 50ms per cycle)
@@ -51,7 +53,7 @@ local function collect_spawns_worker()
         else
             current_spawn = ground.Search(tostring(closest_id))
             if not current_spawn then
-                table.insert(invalid_spawns, closest_id)
+                invalid_spawns[closest_id] = true
                 coroutine.yield()
             else
                 local dist = current_spawn.Distance3D()
@@ -80,7 +82,7 @@ local function collect_spawns_worker()
                             end
                         end
                     else
-                        table.insert(invalid_spawns, current_spawn.ID())
+                        invalid_spawns[tostring(current_spawn.ID())] = true
                         print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
                     end
                 end
@@ -138,7 +140,7 @@ local function bind_gather(...)
         print_help()
     elseif command == "invalidate" then
         if current_spawn then
-            table.insert(invalid_spawns, current_spawn.ID())
+            invalid_spawns[tostring(current_spawn.ID())] = true
             if nav.nav_active() then
                 nav.stop()
             end
@@ -165,12 +167,16 @@ local function bind_gather(...)
         print("\ag Gathering resumed.\ax")
     elseif command == "add" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, zone.ShortName(), spawn_name)
+        refresh_zone_spawns()
     elseif command == "remove" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, zone.ShortName(), spawn_name)
+        refresh_zone_spawns()
     elseif command == "addglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, "global", spawn_name)
+        refresh_zone_spawns()
     elseif command == "removeglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, "global", spawn_name)
+        refresh_zone_spawns()
     end
 end
 

@@ -9,42 +9,44 @@ local function get_spawn_ids(type)
     if mq.TLO.GroundItemCount(type)() == 0 then return ids end
     local id = ground.First.ID()
     while id do
-        table.insert(ids, id)
+        table.insert(ids, tostring(id))
         id = ground.Next.ID()
     end
     return ids
 end
 
-local function closest_spawn(types, invalids)
-    -- Convert invalids to a set for O(1) lookup
-    local invalid_set = {}
-    for _, invalid in ipairs(invalids) do
-        invalid_set[invalid] = true
+local function closest_spawn(types, invalid_set)
+    -- Build type lookup set for O(1) name matching
+    local type_set = {}
+    for _, t in ipairs(types) do
+        type_set[t] = true
     end
-    
+
+    -- Phase 1: single pass over all ground items (ground.First/Next is unfiltered)
+    local candidate_ids = {}
+    for _, id in ipairs(get_spawn_ids('')) do
+        if not invalid_set[id] then
+            table.insert(candidate_ids, id)
+        end
+    end
+
+    -- Phase 2: query name and distance, filter to configured types only
     local closest_id = nil
     local closest_dist = math.huge
-    
-    -- Single pass through all types, tracking minimum distance
-    for _, t in ipairs(types) do
-        if mq.TLO.GroundItemCount(t)() > 0 then
-            local id = ground.First.ID()
-            while id do
-                if not invalid_set[id] then
-                    local data = ground.Search(tostring(id))
-                    if data then
-                        local dist = data.Distance3D()
-                        if dist and dist < closest_dist then
-                            closest_id = id
-                            closest_dist = dist
-                        end
-                    end
+    for _, id in ipairs(candidate_ids) do
+        local data = ground.Search(id)
+        if data then
+            local name = data.DisplayName()
+            if name and type_set[name] then
+                local dist = data.Distance3D()
+                if dist and dist < closest_dist then
+                    closest_id = id
+                    closest_dist = dist
                 end
-                id = ground.Next.ID()
             end
         end
     end
-    
+
     return closest_id
 end
 
