@@ -53,6 +53,7 @@ Then begin gathering:
 
 | Command | Description |
 | --- | --- |
+| `/gather status` | Show current state, active target, spawn list size, and invalidated count |
 | `/gather invalidate` | Mark the current target spawn as unreachable and skip it |
 | `/gather clear` | Clear all skipped spawns |
 | `/gather list` | Print all visible ground spawns in the current zone |
@@ -146,6 +147,11 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 - Verify MacroQuest is installed and running EverQuest
 - Ensure the `gathering` folder is in `<MQRoot>/lua/`
 - Check that you're using `/lua run gathering` (not just `/lua gathering`)
+
+### Bot stops gathering
+
+- If your bags are full the bot automatically pauses and prints a message — free up inventory space and it will resume on its own
+- Use `/gather status` to check the current state
 
 ### Items aren't being picked up
 

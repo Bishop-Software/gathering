@@ -13,6 +13,7 @@ local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
 local paused = false
+local bags_full = false
 local gathering = false
 local gather_coroutine = nil
 local current_zone = nil
@@ -41,7 +42,19 @@ local function collect_spawns_worker()
         while paused and gathering and not stopped do
             coroutine.yield()
         end
-        
+
+        -- Inventory check — wait until a bag slot opens up
+        if mq.TLO.Me.FreeInventory() == 0 then
+            if not bags_full then
+                bags_full = true
+                print("\ar Bags full — gathering paused until inventory space is available.\ax")
+            end
+            coroutine.yield()
+        elseif bags_full then
+            bags_full = false
+            print("\ag Inventory space available — resuming gathering.\ax")
+        end
+
         local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
         
         if not closest_id then
@@ -106,6 +119,7 @@ local function print_help()
     print("\aw    /gather addglobal <name>    \ag Add spawn to all zones")
     print("\aw    /gather removeglobal <name> \ag Remove spawn from all zones")
     print("\ay  Utility:")
+    print("\aw    /gather status         \ag Show current gathering state")
     print("\aw    /gather invalidate     \ag Skip current spawn")
     print("\aw    /gather clear          \ag Clear skipped spawns")
     print("\aw    /gather list           \ag List all ground spawns")
@@ -152,6 +166,23 @@ local function bind_gather(...)
     elseif command == "clear" then
         invalid_spawns = {}
         print("\ag Invalid spawns cleared.\ax")
+    elseif command == "status" then
+        local state = gathering and (paused and "\ay Paused" or bags_full and "\ay Bags Full" or "\ag Running") or "\ar Stopped"
+        print("\ag =========== Gathering Status ===========")
+        print("\ay  State:       \aw", state)
+        print("\ay  Zone:        \aw", current_zone)
+        print("\ay  Spawn list:  \aw", #zone_spawns, "configured")
+        local invalid_count = 0
+        for _ in pairs(invalid_spawns) do invalid_count = invalid_count + 1 end
+        print("\ay  Invalidated: \aw", invalid_count, "skipped this session")
+        if current_spawn then
+            local dist = current_spawn.Distance3D()
+            local dist_str = dist and string.format("%.2f", dist) or "unknown"
+            print("\ay  Target:      \aw", current_spawn.DisplayName(), "\ay dist: \aw", dist_str)
+        else
+            print("\ay  Target:      \aw none")
+        end
+        print("\ag ========================================")
     elseif command == "list" then
         spawns.get_spawn_list()
     elseif command == "stop" then
