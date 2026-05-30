@@ -15,6 +15,7 @@ local stopped = false
 local paused = false
 local bags_full = false
 local gathering = false
+local session_counts = {}
 local gather_coroutine = nil
 local current_zone = nil
 
@@ -75,21 +76,32 @@ local function collect_spawns_worker()
                     "\ay distance: \aw", string.format("%.2f", dist))
                 if dist and dist <= nav.get_grab_distance() then
                     if not paused then
+                        local name = current_spawn.DisplayName()
                         spawns.grab_spawn(current_spawn)
+                        session_counts[name] = (session_counts[name] or 0) + 1
                     end
                     coroutine.yield()
                 elseif dist and not paused then
                     if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
+                        local spawn_taken = false
                         while nav.nav_active() and not stopped and gathering and not paused do
+                            if not ground.Search(tostring(closest_id)) then
+                                nav.stop()
+                                spawn_taken = true
+                                print("\ay Spawn taken mid-navigation: \aw", current_spawn.DisplayName())
+                                break
+                            end
                             coroutine.yield()
                         end
                         if not paused and nav.nav_active() then
                             nav.stop()
                         end
-                        if not paused then
+                        if not paused and not spawn_taken then
                             local live_spawn = ground.Search(tostring(closest_id))
                             if live_spawn then
+                                local name = live_spawn.DisplayName()
                                 spawns.grab_spawn(live_spawn)
+                                session_counts[name] = (session_counts[name] or 0) + 1
                             else
                                 print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
                             end
@@ -181,6 +193,16 @@ local function bind_gather(...)
             print("\ay  Target:      \aw", current_spawn.DisplayName(), "\ay dist: \aw", dist_str)
         else
             print("\ay  Target:      \aw none")
+        end
+        local total = 0
+        for _, n in pairs(session_counts) do total = total + n end
+        if total == 0 then
+            print("\ay  Collected:   \aw nothing yet this session")
+        else
+            print("\ay  Collected:   \aw", total, "total this session")
+            for name, count in pairs(session_counts) do
+                print("\aw    ", name, "\ag x", count)
+            end
         end
         print("\ag ========================================")
     elseif command == "list" then

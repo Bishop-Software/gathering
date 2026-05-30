@@ -53,7 +53,7 @@ Then begin gathering:
 
 | Command | Description |
 | --- | --- |
-| `/gather status` | Show current state, active target, spawn list size, and invalidated count |
+| `/gather status` | Show current state, active target, spawn list size, invalidated count, and session item totals |
 | `/gather invalidate` | Mark the current target spawn as unreachable and skip it |
 | `/gather clear` | Clear all skipped spawns |
 | `/gather list` | Print all visible ground spawns in the current zone |
@@ -129,6 +129,25 @@ Pausing is fully safe and responsive:
 - Navigation is halted gracefully
 - `/gather resume` continues from where you left off
 - The pause state is checked before every action, ensuring no items are grabbed while paused
+
+### Status
+
+`/gather status` prints a full snapshot of the current session:
+
+```text
+=========== Gathering Status ===========
+  State:       Running
+  Zone:        eastkarana
+  Spawn list:  3 configured
+  Invalidated: 1 skipped this session
+  Target:      Glowing Globe  dist: 42.17
+  Collected:   7 total this session
+               Glowing Globe x5
+               Ancient Chest x2
+========================================
+```
+
+Item counts reset when the script is reloaded or you start a new `/lua run gathering` session.
 
 ### Logging
 
