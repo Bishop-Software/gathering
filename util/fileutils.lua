@@ -9,13 +9,12 @@ local fileutils = {
     )
 }
 
-local function table_has_value(table, value)
+local function table_to_set(table)
+    local set = {}
     for _, v in ipairs(table) do
-        if v == value then
-            return true
-        end
+        set[v] = true
     end
-    return false
+    return set
 end
 
 function fileutils.file_exists(path)
@@ -52,8 +51,9 @@ function fileutils.add_spawn_to_config(spawn_config, zone_name, spawn_name)
         lip.save(fileutils.ini_file, spawn_config)
         print("\ag Added spawn to: \aw", zone_name, "\ag configuration: \aw", spawn_name)
     else
-        local zone_table = utils.split(spawn_config[zone_name].SpawnList, ",")
-        if(not table_has_value(zone_table, spawn_name)) then
+        local zone_table = utils.split(spawn_config[zone_name].SpawnList or "", ",")
+        local zone_set = table_to_set(zone_table)
+        if not zone_set[spawn_name] then
             table.insert(zone_table, spawn_name)
             spawn_config[zone_name].SpawnList = table.concat(zone_table, ",")
             lip.save(fileutils.ini_file, spawn_config)
@@ -67,12 +67,16 @@ end
 
 function fileutils.remove_spawn_from_config(spawn_config, zone_name, spawn_name)
     if spawn_config[zone_name] then
-        local zone_table = utils.split(spawn_config[zone_name].SpawnList, ",")
-        if(table_has_value(zone_table, spawn_name)) then
-            for i, v in ipairs(zone_table) do
-                if v == spawn_name then table.remove(zone_table, i) break end
+        local zone_table = utils.split(spawn_config[zone_name].SpawnList or "", ",")
+        local zone_set = table_to_set(zone_table)
+        if zone_set[spawn_name] then
+            local new_table = {}
+            for _, v in ipairs(zone_table) do
+                if v ~= spawn_name then
+                    table.insert(new_table, v)
+                end
             end
-            spawn_config[zone_name].SpawnList = table.concat(zone_table, ",")
+            spawn_config[zone_name].SpawnList = table.concat(new_table, ",")
             lip.save(fileutils.ini_file, spawn_config)
             print("\ag Removed spawn from: \aw", zone_name, "\ag configuration: \aw", spawn_name)
         else

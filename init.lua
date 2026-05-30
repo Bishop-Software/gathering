@@ -12,6 +12,16 @@ local zone_spawns = {}
 local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
+local paused = false
+local gathering = false
+local gather_coroutine = nil
+local current_zone = nil
+
+local function refresh_zone_spawns()
+    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
+    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
+    zone_spawns = utils.merge_tables(zone_spawn_table, global_spawn_table)
+end
 
 local function load_ini()
     spawn_config = fileUtils.load_ini_file()
@@ -22,36 +32,64 @@ local function load_ini()
         print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
         fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
     end
+    refresh_zone_spawns()
 end
 
-local function initialize_zone_spawns()
-    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
-    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
-    return utils.merge_tables(zone_spawn_table, global_spawn_table)
-end
-
-local function collect_spawns()
-    while not stopped do
-        zone_spawns = initialize_zone_spawns()
+local function collect_spawns_worker()
+    while gathering and not stopped do
+        -- Pause handling
+        while paused and gathering and not stopped do
+            coroutine.yield()
+        end
+        
         local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
+        
         if not closest_id then
-            mq.delay('10s')
+            -- No spawn found, wait before retrying (yield 200 times ~= 10 seconds at 50ms per cycle)
+            for _ = 1, 200 do
+                if not gathering or stopped or paused then break end
+                coroutine.yield()
+            end
         else
-            current_spawn = ground.Search(closest_id)
-            local dist = current_spawn.Distance3D()
-            if dist and dist <= nav.get_grab_distance() then
-                spawns.grab_spawn(current_spawn)
-            elseif dist then
-                if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
-                    while nav.nav_active() and not stopped do mq.delay(50) end
-                    spawns.grab_spawn(current_spawn)
-                else
-                    table.insert(invalid_spawns, current_spawn.ID())
-                    print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
+            current_spawn = ground.Search(tostring(closest_id))
+            if not current_spawn then
+                invalid_spawns[closest_id] = true
+                coroutine.yield()
+            else
+                local dist = current_spawn.Distance3D()
+                print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw", 
+                    string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()), 
+                    "\ay distance: \aw", string.format("%.2f", dist))
+                if dist and dist <= nav.get_grab_distance() then
+                    if not paused then
+                        spawns.grab_spawn(current_spawn)
+                    end
+                    coroutine.yield()
+                elseif dist and not paused then
+                    if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
+                        while nav.nav_active() and not stopped and gathering and not paused do
+                            coroutine.yield()
+                        end
+                        if not paused and nav.nav_active() then
+                            nav.stop()
+                        end
+                        if not paused then
+                            local live_spawn = ground.Search(tostring(closest_id))
+                            if live_spawn then
+                                spawns.grab_spawn(live_spawn)
+                            else
+                                print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
+                            end
+                        end
+                    else
+                        invalid_spawns[tostring(current_spawn.ID())] = true
+                        print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
+                    end
                 end
             end
         end
     end
+    gather_coroutine = nil
 end
 
 local function print_help()
@@ -59,6 +97,8 @@ local function print_help()
     print("\ay  Gathering:")
     print("\aw    /gather                \ag Start gathering loop")
     print("\aw    /gather stop           \ag Stop gathering")
+    print("\aw    /gather pause          \ag Pause gathering")
+    print("\aw    /gather resume         \ag Resume gathering")
     print("\ay  Zone Config:")
     print("\aw    /gather add <name>     \ag Add spawn to current zone")
     print("\aw    /gather remove <name>  \ag Remove spawn from current zone")
@@ -74,10 +114,12 @@ local function print_help()
 end
 
 local function stop_handler()
+    gathering = false
     stopped = true
     if nav.nav_active() then
         nav.stop()
     end
+    gather_coroutine = nil
     mq.unbind("/gather")
 end
 
@@ -86,12 +128,19 @@ local function bind_gather(...)
     local command = table.remove(arguments, 1)
     local spawn_name = table.concat(arguments, " ")
     if command == nil then
-        collect_spawns()
+        if gathering then
+            print("\ar Gathering already in progress. Use /gather stop to stop.\ax")
+        else
+            gathering = true
+            gather_coroutine = coroutine.create(collect_spawns_worker)
+            coroutine.resume(gather_coroutine)
+            print("\ag Started gathering...\ax")
+        end
     elseif command == "help" then
         print_help()
     elseif command == "invalidate" then
         if current_spawn then
-            table.insert(invalid_spawns, current_spawn.ID())
+            invalid_spawns[tostring(current_spawn.ID())] = true
             if nav.nav_active() then
                 nav.stop()
             end
@@ -107,14 +156,27 @@ local function bind_gather(...)
         spawns.get_spawn_list()
     elseif command == "stop" then
         stop_handler()
+    elseif command == "pause" then
+        paused = true
+        if nav.nav_active() then
+            nav.stop()
+        end
+        print("\ag Gathering paused.\ax")
+    elseif command == "resume" then
+        paused = false
+        print("\ag Gathering resumed.\ax")
     elseif command == "add" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, zone.ShortName(), spawn_name)
+        refresh_zone_spawns()
     elseif command == "remove" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, zone.ShortName(), spawn_name)
+        refresh_zone_spawns()
     elseif command == "addglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.add_spawn_to_config(spawn_config, "global", spawn_name)
+        refresh_zone_spawns()
     elseif command == "removeglobal" and spawn_name ~= "" then
         spawn_config = fileUtils.remove_spawn_from_config(spawn_config, "global", spawn_name)
+        refresh_zone_spawns()
     end
 end
 
@@ -126,10 +188,21 @@ local function setup()
 end
 
 setup()
-load_ini()
 print_help()
-print("\ag Gathering ready for zone: \aw", zone.ShortName())
+load_ini()
+current_zone = zone.ShortName()
+print("\ag Gathering ready for zone: \aw", current_zone)
 while not stopped do
     mq.doevents()
+    local new_zone = zone.ShortName()
+    if new_zone ~= current_zone then
+        current_zone = new_zone
+        invalid_spawns = {}
+        load_ini()
+        print("\ag Zone changed, now gathering in: \aw", current_zone)
+    end
+    if gather_coroutine and coroutine.status(gather_coroutine) == "suspended" then
+        coroutine.resume(gather_coroutine)
+    end
     mq.delay(1)
 end
