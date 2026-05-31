@@ -70,9 +70,9 @@ local function collect_spawns_worker()
                 invalid_spawns[closest_id] = true
                 coroutine.yield()
             else
-                local dist = current_spawn.Distance3D()
-                print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw", 
-                    string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()), 
+                local dist = current_spawn.Distance()
+                print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw",
+                    string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()),
                     "\ay distance: \aw", string.format("%.2f", dist))
                 if dist and dist <= nav.get_grab_distance() then
                     if not paused then
@@ -82,31 +82,44 @@ local function collect_spawns_worker()
                     end
                     coroutine.yield()
                 elseif dist and not paused then
-                    if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
-                        local spawn_taken = false
+                    -- Returns "grabbed", "taken", "gone", "out_of_range", or "no_path"
+                    local function attempt_nav_and_grab(distance)
+                        if not nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z(), distance) then
+                            return "no_path"
+                        end
                         while nav.nav_active() and not stopped and gathering and not paused do
                             if not ground.Search(tostring(closest_id)) then
                                 nav.stop()
-                                spawn_taken = true
                                 print("\ay Spawn taken mid-navigation: \aw", current_spawn.DisplayName())
-                                break
+                                return "taken"
                             end
                             coroutine.yield()
                         end
-                        if not paused and nav.nav_active() then
-                            nav.stop()
+                        if not paused and nav.nav_active() then nav.stop() end
+                        if paused then return "paused" end
+                        local live_spawn = ground.Search(tostring(closest_id))
+                        if not live_spawn then
+                            print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
+                            return "gone"
                         end
-                        if not paused and not spawn_taken then
-                            local live_spawn = ground.Search(tostring(closest_id))
-                            if live_spawn then
-                                local name = live_spawn.DisplayName()
-                                spawns.grab_spawn(live_spawn)
-                                session_counts[name] = (session_counts[name] or 0) + 1
-                            else
-                                print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
-                            end
+                        if live_spawn.Distance() > nav.get_grab_distance() then
+                            return "out_of_range"
                         end
-                    else
+                        local name = live_spawn.DisplayName()
+                        spawns.grab_spawn(live_spawn)
+                        session_counts[name] = (session_counts[name] or 0) + 1
+                        return "grabbed"
+                    end
+
+                    local result = attempt_nav_and_grab(nav.get_grab_distance())
+                    if result == "out_of_range" then
+                        print("\ay Still out of range, retrying closer: \aw", current_spawn.DisplayName())
+                        result = attempt_nav_and_grab(nav.get_grab_distance() / 2)
+                        if result == "out_of_range" then
+                            invalid_spawns[tostring(current_spawn.ID())] = true
+                            print("\ar Can't get close enough to grab, skipping: \aw", current_spawn.DisplayName())
+                        end
+                    elseif result == "no_path" then
                         invalid_spawns[tostring(current_spawn.ID())] = true
                         print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
                     end

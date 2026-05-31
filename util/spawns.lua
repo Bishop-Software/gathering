@@ -38,7 +38,7 @@ local function closest_spawn(types, invalid_set)
         if data then
             local name = data.DisplayName()
             if name and type_set[name] then
-                local dist = data.Distance3D()
+                local dist = data.Distance()
                 if dist and dist < closest_dist then
                     closest_id = id
                     closest_dist = dist
