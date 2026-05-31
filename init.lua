@@ -70,7 +70,7 @@ local function collect_spawns_worker()
                 invalid_spawns[closest_id] = true
                 coroutine.yield()
             else
-                local dist = current_spawn.Distance()
+                local dist = current_spawn.Distance3D()
                 print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw",
                     string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()),
                     "\ay distance: \aw", string.format("%.2f", dist))
@@ -102,7 +102,7 @@ local function collect_spawns_worker()
                             print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
                             return "gone"
                         end
-                        if live_spawn.Distance() > nav.get_grab_distance() then
+                        if live_spawn.Distance3D() > nav.get_grab_distance() then
                             return "out_of_range"
                         end
                         local name = live_spawn.DisplayName()
