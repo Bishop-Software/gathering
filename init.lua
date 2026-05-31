@@ -4,6 +4,8 @@ local utils = require('util.utils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
 
+local version = "1.0.0"
+
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
@@ -13,9 +15,22 @@ local invalid_spawns = {}
 local current_spawn = nil
 local stopped = false
 local paused = false
+local bags_full = false
+local combat_paused = false
 local gathering = false
+local session_counts = {}
+local retry_wait = 200
+local max_distance = 0
 local gather_coroutine = nil
 local current_zone = nil
+
+local function apply_config()
+    local grab_dist = tonumber(spawn_config.global.GrabDistance) or 18
+    nav.set_grab_distance(grab_dist)
+    local wait_secs = tonumber(spawn_config.global.RetryWait) or 10
+    retry_wait = wait_secs * 20
+    max_distance = tonumber(spawn_config.global.MaxDistance) or 0
+end
 
 local function refresh_zone_spawns()
     local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
@@ -32,6 +47,7 @@ local function load_ini()
         print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
         fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
     end
+    apply_config()
     refresh_zone_spawns()
 end
 
@@ -41,12 +57,44 @@ local function collect_spawns_worker()
         while paused and gathering and not stopped do
             coroutine.yield()
         end
-        
-        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
-        
+
+        -- Inventory check — wait until a bag slot opens up
+        if mq.TLO.Me.FreeInventory() == 0 then
+            if not bags_full then
+                bags_full = true
+                print("\ar Bags full — gathering paused until inventory space is available.\ax")
+            end
+            coroutine.yield()
+        elseif bags_full then
+            bags_full = false
+            print("\ag Inventory space available — resuming gathering.\ax")
+        end
+
+        -- Combat/death check — halt while in combat or dead, resume when safe
+        if mq.TLO.Me.Dead() then
+            if not combat_paused then
+                combat_paused = true
+                if nav.nav_active() then nav.stop() end
+                print("\ar You are dead — gathering paused.\ax")
+            end
+            coroutine.yield()
+        elseif mq.TLO.Me.Combat() then
+            if not combat_paused then
+                combat_paused = true
+                if nav.nav_active() then nav.stop() end
+                print("\ar In combat — gathering paused.\ax")
+            end
+            coroutine.yield()
+        elseif combat_paused then
+            combat_paused = false
+            print("\ag Combat ended — resuming gathering.\ax")
+        end
+
+        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns, max_distance)
+
         if not closest_id then
             -- No spawn found, wait before retrying (yield 200 times ~= 10 seconds at 50ms per cycle)
-            for _ = 1, 200 do
+            for _ = 1, retry_wait do
                 if not gathering or stopped or paused then break end
                 coroutine.yield()
             end
@@ -57,31 +105,55 @@ local function collect_spawns_worker()
                 coroutine.yield()
             else
                 local dist = current_spawn.Distance3D()
-                print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw", 
-                    string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()), 
+                print("\ay Going for spawn: \aw", current_spawn.DisplayName(), "\ay at location: \aw",
+                    string.format("%.2f, %.2f, %.2f", current_spawn.X(), current_spawn.Y(), current_spawn.Z()),
                     "\ay distance: \aw", string.format("%.2f", dist))
                 if dist and dist <= nav.get_grab_distance() then
                     if not paused then
+                        local name = current_spawn.DisplayName()
                         spawns.grab_spawn(current_spawn)
+                        session_counts[name] = (session_counts[name] or 0) + 1
                     end
                     coroutine.yield()
                 elseif dist and not paused then
-                    if nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z()) then
+                    -- Returns "grabbed", "taken", "gone", "out_of_range", or "no_path"
+                    local function attempt_nav_and_grab(distance)
+                        if not nav.navigate(current_spawn.X(), current_spawn.Y(), current_spawn.Z(), distance) then
+                            return "no_path"
+                        end
                         while nav.nav_active() and not stopped and gathering and not paused do
+                            if not ground.Search(tostring(closest_id)) then
+                                nav.stop()
+                                print("\ay Spawn taken mid-navigation: \aw", current_spawn.DisplayName())
+                                return "taken"
+                            end
                             coroutine.yield()
                         end
-                        if not paused and nav.nav_active() then
-                            nav.stop()
+                        if not paused and nav.nav_active() then nav.stop() end
+                        if paused then return "paused" end
+                        local live_spawn = ground.Search(tostring(closest_id))
+                        if not live_spawn then
+                            print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
+                            return "gone"
                         end
-                        if not paused then
-                            local live_spawn = ground.Search(tostring(closest_id))
-                            if live_spawn then
-                                spawns.grab_spawn(live_spawn)
-                            else
-                                print("\ay Spawn gone before grab: \aw", current_spawn.DisplayName())
-                            end
+                        if live_spawn.Distance3D() > nav.get_grab_distance() then
+                            return "out_of_range"
                         end
-                    else
+                        local name = live_spawn.DisplayName()
+                        spawns.grab_spawn(live_spawn)
+                        session_counts[name] = (session_counts[name] or 0) + 1
+                        return "grabbed"
+                    end
+
+                    local result = attempt_nav_and_grab(nav.get_grab_distance())
+                    if result == "out_of_range" then
+                        print("\ay Still out of range, retrying closer: \aw", current_spawn.DisplayName())
+                        result = attempt_nav_and_grab(nav.get_grab_distance() / 2)
+                        if result == "out_of_range" then
+                            invalid_spawns[tostring(current_spawn.ID())] = true
+                            print("\ar Can't get close enough to grab, skipping: \aw", current_spawn.DisplayName())
+                        end
+                    elseif result == "no_path" then
                         invalid_spawns[tostring(current_spawn.ID())] = true
                         print("\ar Unable to navigate to ground spawn: \aw", current_spawn.DisplayName())
                     end
@@ -106,6 +178,7 @@ local function print_help()
     print("\aw    /gather addglobal <name>    \ag Add spawn to all zones")
     print("\aw    /gather removeglobal <name> \ag Remove spawn from all zones")
     print("\ay  Utility:")
+    print("\aw    /gather status         \ag Show current gathering state")
     print("\aw    /gather invalidate     \ag Skip current spawn")
     print("\aw    /gather clear          \ag Clear skipped spawns")
     print("\aw    /gather list           \ag List all ground spawns")
@@ -152,6 +225,34 @@ local function bind_gather(...)
     elseif command == "clear" then
         invalid_spawns = {}
         print("\ag Invalid spawns cleared.\ax")
+    elseif command == "status" then
+        local state = gathering and (paused and "\ay Paused" or combat_paused and "\ar In Combat" or bags_full and "\ay Bags Full" or "\ag Running") or "\ar Stopped"
+        print("\ag =========== Gathering Status ===========")
+        print("\ay  Version:     \aw", version)
+        print("\ay  State:       \aw", state)
+        print("\ay  Zone:        \aw", current_zone)
+        print("\ay  Spawn list:  \aw", #zone_spawns, "configured")
+        local invalid_count = 0
+        for _ in pairs(invalid_spawns) do invalid_count = invalid_count + 1 end
+        print("\ay  Invalidated: \aw", invalid_count, "skipped this session")
+        if current_spawn then
+            local dist = current_spawn.Distance3D()
+            local dist_str = dist and string.format("%.2f", dist) or "unknown"
+            print("\ay  Target:      \aw", current_spawn.DisplayName(), "\ay dist: \aw", dist_str)
+        else
+            print("\ay  Target:      \aw none")
+        end
+        local total = 0
+        for _, n in pairs(session_counts) do total = total + n end
+        if total == 0 then
+            print("\ay  Collected:   \aw nothing yet this session")
+        else
+            print("\ay  Collected:   \aw", total, "total this session")
+            for name, count in pairs(session_counts) do
+                print("\aw    ", name, "\ag x", count)
+            end
+        end
+        print("\ag ========================================")
     elseif command == "list" then
         spawns.get_spawn_list()
     elseif command == "stop" then
@@ -188,6 +289,7 @@ local function setup()
 end
 
 setup()
+print("\ag Gathering v\aw" .. version)
 print_help()
 load_ini()
 current_zone = zone.ShortName()
