@@ -4,6 +4,8 @@ local utils = require('util.utils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
 
+local version = "1.0.0"
+
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
@@ -14,6 +16,7 @@ local current_spawn = nil
 local stopped = false
 local paused = false
 local bags_full = false
+local combat_paused = false
 local gathering = false
 local session_counts = {}
 local retry_wait = 200
@@ -67,8 +70,28 @@ local function collect_spawns_worker()
             print("\ag Inventory space available — resuming gathering.\ax")
         end
 
+        -- Combat/death check — halt while in combat or dead, resume when safe
+        if mq.TLO.Me.Dead() then
+            if not combat_paused then
+                combat_paused = true
+                if nav.nav_active() then nav.stop() end
+                print("\ar You are dead — gathering paused.\ax")
+            end
+            coroutine.yield()
+        elseif mq.TLO.Me.Combat() then
+            if not combat_paused then
+                combat_paused = true
+                if nav.nav_active() then nav.stop() end
+                print("\ar In combat — gathering paused.\ax")
+            end
+            coroutine.yield()
+        elseif combat_paused then
+            combat_paused = false
+            print("\ag Combat ended — resuming gathering.\ax")
+        end
+
         local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns, max_distance)
-        
+
         if not closest_id then
             -- No spawn found, wait before retrying (yield 200 times ~= 10 seconds at 50ms per cycle)
             for _ = 1, retry_wait do
@@ -203,8 +226,9 @@ local function bind_gather(...)
         invalid_spawns = {}
         print("\ag Invalid spawns cleared.\ax")
     elseif command == "status" then
-        local state = gathering and (paused and "\ay Paused" or bags_full and "\ay Bags Full" or "\ag Running") or "\ar Stopped"
+        local state = gathering and (paused and "\ay Paused" or combat_paused and "\ar In Combat" or bags_full and "\ay Bags Full" or "\ag Running") or "\ar Stopped"
         print("\ag =========== Gathering Status ===========")
+        print("\ay  Version:     \aw", version)
         print("\ay  State:       \aw", state)
         print("\ay  Zone:        \aw", current_zone)
         print("\ay  Spawn list:  \aw", #zone_spawns, "configured")
@@ -265,6 +289,7 @@ local function setup()
 end
 
 setup()
+print("\ag Gathering v\aw" .. version)
 print_help()
 load_ini()
 current_zone = zone.ShortName()

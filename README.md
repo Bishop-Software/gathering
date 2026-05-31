@@ -144,6 +144,12 @@ Pausing is fully safe and responsive:
 - `/gather resume` continues from where you left off
 - The pause state is checked before every action, ensuring no items are grabbed while paused
 
+The bot also pauses automatically in these situations, and resumes on its own when the condition clears:
+
+- **Combat** — navigation stops immediately when you enter combat
+- **Death** — gathering halts while you are dead
+- **Bags full** — stops grabbing until inventory space is available
+
 ### Status
 
 `/gather status` prints a full snapshot of the current session:
@@ -184,6 +190,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 ### Bot stops gathering
 
 - If your bags are full the bot automatically pauses and prints a message — free up inventory space and it will resume on its own
+- If you enter combat or die the bot automatically pauses and stops navigation — it resumes on its own when combat ends or you're alive again
 - If `MaxDistance` is set and all visible spawns are beyond that distance, the bot will wait and retry as if no spawns are present
 - Use `/gather status` to check the current state
 
