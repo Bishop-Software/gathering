@@ -15,7 +15,7 @@ local function get_spawn_ids(type)
     return ids
 end
 
-local function closest_spawn(types, invalid_set)
+local function closest_spawn(types, invalid_set, max_distance)
     -- Build type lookup set for O(1) name matching
     local type_set = {}
     for _, t in ipairs(types) do
@@ -39,7 +39,7 @@ local function closest_spawn(types, invalid_set)
             local name = data.DisplayName()
             if name and type_set[name] then
                 local dist = data.Distance()
-                if dist and dist < closest_dist then
+                if dist and dist < closest_dist and (max_distance == 0 or dist <= max_distance) then
                     closest_id = id
                     closest_dist = dist
                 end
@@ -50,8 +50,8 @@ local function closest_spawn(types, invalid_set)
     return closest_id
 end
 
-function spawns.get_closest_spawn(types, invalids)
-    return closest_spawn(types, invalids)
+function spawns.get_closest_spawn(types, invalids, max_distance)
+    return closest_spawn(types, invalids, max_distance or 0)
 end
 
 function spawns.grab_spawn(spawn)

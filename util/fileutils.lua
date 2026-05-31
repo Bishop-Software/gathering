@@ -26,12 +26,29 @@ function fileutils.file_exists(path)
     return false
 end
 
+local global_defaults = {SpawnList = "", GrabDistance = 18, RetryWait = 10, MaxDistance = 0}
+
+local function ensure_global_defaults(config)
+    local changed = false
+    for key, value in pairs(global_defaults) do
+        if config.global[key] == nil then
+            config.global[key] = value
+            changed = true
+        end
+    end
+    if changed then
+        lip.save(fileutils.ini_file, config)
+    end
+end
+
 function fileutils.load_ini_file()
     if fileutils.file_exists(fileutils.ini_file) then
-        return lip.load(fileutils.ini_file)
+        local config = lip.load(fileutils.ini_file)
+        ensure_global_defaults(config)
+        return config
     else
         print("\ar No file found, creating default configuration.\ax")
-        local default_config = {global = {SpawnList = ""}}
+        local default_config = {global = {SpawnList = "", GrabDistance = 18, RetryWait = 10}}
         lip.save(fileutils.ini_file, default_config)
         return default_config
     end

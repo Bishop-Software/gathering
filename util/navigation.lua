@@ -8,6 +8,10 @@ function navigation.get_grab_distance()
     return grab_distance
 end
 
+function navigation.set_grab_distance(d)
+    grab_distance = d
+end
+
 function navigation.nav_active()
     return nav.Active()
 end

@@ -16,8 +16,18 @@ local paused = false
 local bags_full = false
 local gathering = false
 local session_counts = {}
+local retry_wait = 200
+local max_distance = 0
 local gather_coroutine = nil
 local current_zone = nil
+
+local function apply_config()
+    local grab_dist = tonumber(spawn_config.global.GrabDistance) or 18
+    nav.set_grab_distance(grab_dist)
+    local wait_secs = tonumber(spawn_config.global.RetryWait) or 10
+    retry_wait = wait_secs * 20
+    max_distance = tonumber(spawn_config.global.MaxDistance) or 0
+end
 
 local function refresh_zone_spawns()
     local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
@@ -34,6 +44,7 @@ local function load_ini()
         print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
         fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
     end
+    apply_config()
     refresh_zone_spawns()
 end
 
@@ -56,11 +67,11 @@ local function collect_spawns_worker()
             print("\ag Inventory space available — resuming gathering.\ax")
         end
 
-        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns)
+        local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns, max_distance)
         
         if not closest_id then
             -- No spawn found, wait before retrying (yield 200 times ~= 10 seconds at 50ms per cycle)
-            for _ = 1, 200 do
+            for _ = 1, retry_wait do
                 if not gathering or stopped or paused then break end
                 coroutine.yield()
             end

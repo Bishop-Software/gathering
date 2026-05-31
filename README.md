@@ -67,11 +67,14 @@ Settings are stored per server in your MQ2 config directory:
 <MQ2Root>/config/gathering_<SERVER>.ini
 ```
 
-The file is created automatically on first run. Spawn names are case-sensitive and match the in-game display name of the ground item.
+The file is created automatically on first run. Spawn names are case-sensitive and match the in-game display name of the ground item. Any missing keys are added automatically with defaults on the next load.
 
 ```ini
 [global]
 SpawnList=Glowing Globe,Ancient Chest
+GrabDistance=18
+RetryWait=10
+MaxDistance=0
 
 [eastkarana]
 SpawnList=Drop12539
@@ -81,6 +84,14 @@ SpawnList=Drop12539
 - **[zonename]** — spawns collected only in that zone (use the zone's short name)
 
 Both lists are merged when gathering starts. Changes made via `/gather add` and `/gather remove` are saved immediately and take effect on the next loop iteration without restarting.
+
+### Global Settings
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `GrabDistance` | `18` | How close (in units) the bot must be to grab an item. Also the navigation stop distance. |
+| `RetryWait` | `10` | Seconds to wait between scans when no matching spawns are visible. |
+| `MaxDistance` | `0` | Skip spawns further than this many units away. `0` disables the limit. |
 
 ## Architecture
 
@@ -105,12 +116,15 @@ This design ensures that you can pause, resume, or stop gathering at any time wi
 
 On each loop iteration the plugin:
 
-1. Finds the closest valid ground item matching the configured spawn list
-2. Navigates to it using MQ2Nav if outside grab range (18 units)
-3. Grabs the item and auto-inventories it
-4. If a path cannot be found, the spawn is skipped for the session (cleared with `/gather clear`)
+1. Finds the closest valid ground item matching the configured spawn list, ignoring any beyond `MaxDistance` (if set)
+2. Navigates to it using MQ2Nav if outside grab range (`GrabDistance` units)
+3. If the item disappears mid-navigation (grabbed by someone else), navigation is cancelled immediately
+4. If the bot arrives but is still out of grab range, it retries with a tighter stop distance
+5. If still out of grab range after the retry, the spawn is marked invalid for the session
+6. Grabs the item and auto-inventories it
+7. If a path cannot be found, the spawn is skipped for the session (cleared with `/gather clear`)
 
-When no matching spawns are present the plugin waits 10 seconds before checking again.
+When no matching spawns are present the plugin waits `RetryWait` seconds before checking again.
 
 ### Zone Changes
 
@@ -170,6 +184,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 ### Bot stops gathering
 
 - If your bags are full the bot automatically pauses and prints a message — free up inventory space and it will resume on its own
+- If `MaxDistance` is set and all visible spawns are beyond that distance, the bot will wait and retry as if no spawns are present
 - Use `/gather status` to check the current state
 
 ### Items aren't being picked up
