@@ -89,7 +89,7 @@ Both lists are merged when gathering starts. Changes made via `/gather add` and 
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `GrabDistance` | `18` | How close (in units) the bot must be to grab an item. Also the navigation stop distance. |
+| `GrabDistance` | `18` | How close (in units) the bot must be to grab an item. Also the navigation stop distance. Maximum `19`; MacroQuest can't click items 20 or more units away. |
 | `RetryWait` | `10` | Seconds to wait between scans when no matching spawns are visible. |
 | `MaxDistance` | `0` | Skip spawns further than this many units away. `0` disables the limit. |
 
@@ -121,7 +121,7 @@ On each loop iteration the plugin:
 3. If the item disappears mid-navigation (grabbed by someone else), navigation is cancelled immediately
 4. If the bot arrives but is still out of grab range, it retries with a tighter stop distance
 5. If still out of grab range after the retry, the spawn is marked invalid for the session
-6. Grabs the item and auto-inventories it
+6. Grabs the item, confirms it reached the cursor, and auto-inventories it; after 3 failed grabs the spawn is skipped for the session
 7. If a path cannot be found, the spawn is skipped for the session (cleared with `/gather clear`)
 
 When no matching spawns are present the plugin waits `RetryWait` seconds before checking again.
@@ -146,9 +146,10 @@ Pausing is fully safe and responsive:
 
 The bot also pauses automatically in these situations, and resumes on its own when the condition clears:
 
-- **Combat** — navigation stops immediately when you enter combat
+- **Combat** — navigation stops immediately when you enter combat, including when something attacks you
 - **Death** — gathering halts while you are dead
-- **Bags full** — stops grabbing until inventory space is available
+- **Bags full** — stops until inventory space is available
+- **Item on cursor** — stops until the cursor is cleared
 
 ### Status
 
@@ -192,6 +193,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 - If your bags are full the bot automatically pauses and prints a message — free up inventory space and it will resume on its own
 - If you enter combat or die the bot automatically pauses and stops navigation — it resumes on its own when combat ends or you're alive again
 - If `MaxDistance` is set and all visible spawns are beyond that distance, the bot will wait and retry as if no spawns are present
+- If a script error stops gathering, the error is printed; use `/gather` to start again
 - Use `/gather status` to check the current state
 
 ### Items aren't being picked up
@@ -212,6 +214,14 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 - Changes via `/gather add`/`remove` are saved to disk immediately
 - Verify your config file exists in `<MQ2Root>/config/gathering_<SERVER>.ini`
 - Check file permissions if you're having trouble saving
+
+## Development
+
+The tests run the real script against a mocked `mq` module, so they don't need EverQuest. Run them from the repository root with LuaJIT or Lua 5.1:
+
+```text
+luajit tests/run.lua
+```
 
 ## Branches and Releases
 
