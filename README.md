@@ -91,7 +91,7 @@ Both lists are merged when gathering starts. Changes made via `/gather add` and 
 | --- | --- | --- |
 | `GrabDistance` | `18` | How close (in units) the bot must be to grab an item. Also the navigation stop distance. Maximum `19`; MacroQuest can't click items 20 or more units away. |
 | `RetryWait` | `10` | Seconds to wait between scans when no matching spawns are visible. |
-| `MaxDistance` | `0` | Skip spawns further than this many units away. `0` disables the limit. |
+| `MaxDistance` | `0` | Skip spawns further than this many units away, in a horizontal straight line. `0` disables the limit. |
 
 ## Architecture
 
@@ -116,15 +116,15 @@ This design ensures that you can pause, resume, or stop gathering at any time wi
 
 On each loop iteration the plugin:
 
-1. Finds the closest valid ground item matching the configured spawn list, ignoring any beyond `MaxDistance` (if set)
+1. Finds the ground item on the configured spawn list with the shortest run from you, ignoring any beyond `MaxDistance` (if set)
 2. Navigates to it using MQ2Nav if outside grab range (`GrabDistance` units)
 3. If the item disappears mid-navigation (grabbed by someone else), navigation is cancelled immediately
 4. If the bot arrives but is still out of grab range, it retries with a tighter stop distance
 5. If still out of grab range after the retry, the spawn is marked invalid for the session
 6. Grabs the item, confirms it reached the cursor, and auto-inventories it; after 3 failed grabs the spawn is skipped for the session
-7. If a path cannot be found, the spawn is skipped for the session (cleared with `/gather clear`)
+7. If an item has no path but others do, it is skipped for 3 minutes; if nothing has a path, the plugin keeps checking
 
-When no matching spawns are present the plugin waits `RetryWait` seconds before checking again.
+When no matching spawns are present the plugin waits `RetryWait` seconds before checking again. Changing the spawn list, `/gather clear`, or zoning makes it check right away.
 
 ### Zone Changes
 
@@ -150,6 +150,7 @@ The bot also pauses automatically in these situations, and resumes on its own wh
 - **Death** — gathering halts while you are dead
 - **Bags full** — stops until inventory space is available
 - **Item on cursor** — stops until the cursor is cleared
+- **No navmesh** — stops until MQ2Nav has a mesh loaded for the zone
 
 ### Status
 
@@ -160,7 +161,7 @@ The bot also pauses automatically in these situations, and resumes on its own wh
   State:       Running
   Zone:        eastkarana
   Spawn list:  3 configured
-  Invalidated: 1 skipped this session
+  Invalidated: 1 currently skipped
   Target:      Glowing Globe  dist: 42.17
   Collected:   7 total this session
                Glowing Globe x5
@@ -207,7 +208,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 
 - MQ2Nav is loaded automatically, but verify it's enabled: `/plugin MQ2Nav`
 - Ensure navigation is available in the current zone
-- If pathfinding fails, the spawn is marked invalid and the plugin moves on to the next target
+- If only some items have no path, they are skipped for 3 minutes and the plugin moves on to the next target
 
 ### Configuration not updating
 

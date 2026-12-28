@@ -3,12 +3,12 @@
 local mock = {}
 
 local tick_ms = 50
-local max_ticks = 2000
+local max_ticks = 5000
 
 function mock.new(options)
     options = options or {}
     local world = {
-        items = {},          -- id -> {name, x, y, z, ungrabbable}
+        items = {},          -- id -> {name, x, y, z, ungrabbable, path_length}
         me = {x = 0, y = 0, z = 0},
         zone = "testzone",
         dead = false,
@@ -23,6 +23,8 @@ function mock.new(options)
         nav_speed = 10,      -- units per tick
         nav_starts = 0,
         no_path = false,
+        mesh_loaded = true,
+        pathfinds = 0,       -- PathLength calls
         grabs = 0,
         ticks = 0,
         now = 0,
@@ -72,9 +74,29 @@ function mock.new(options)
         Next = {ID = function() position = position + 1; return current_id() end},
     }
 
+    -- An item's path_length overrides the straight line; -1 means no path
+    local function path_length(destination)
+        if world.no_path then return -1 end
+        local x, y, z = destination:match("locxyz (%S+) (%S+) (%S+)")
+        local point = {x = tonumber(x), y = tonumber(y), z = tonumber(z)}
+        for _, item in pairs(world.items) do
+            if item.path_length and item.x == point.x and item.y == point.y and item.z == point.z then
+                return item.path_length
+            end
+        end
+        return distance(point, true)
+    end
+
     local navigation = {
+        MeshLoaded = function() return world.mesh_loaded end,
+        PathLength = function(destination)
+            return function()
+                world.pathfinds = world.pathfinds + 1
+                return path_length(destination)
+            end
+        end,
         Active = function() return world.nav_target ~= nil end,
-        PathExists = function() return function() return not world.no_path end end,
+        PathExists = function(destination) return function() return path_length(destination) >= 0 end end,
     }
 
     local function run_command(command)
