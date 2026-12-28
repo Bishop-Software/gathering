@@ -19,9 +19,20 @@ local function run(world, config, ticks)
         package.loaded[name] = nil
     end
     package.loaded.mq = world.mq
-    -- Replace the INI parser so tests never touch the disk
-    package.loaded["lib.LIP"] = {load = function() return config end, save = function() end}
+    -- Replace INI access so tests never touch the disk
     config = config or {global = {SpawnList = "Herb"}}
+    package.loaded["util.ini"] = {
+        read = function(_, section, key)
+            local value = config[section] and config[section][key]
+            return value ~= nil and tostring(value) or nil
+        end,
+        write = function(_, section, key, value)
+            if world.read_only then return false end
+            config[section] = config[section] or {}
+            config[section][key] = tostring(value)
+            return true
+        end,
+    }
 
     local on_tick = world.on_tick
     world.on_tick = function(tick)
@@ -30,15 +41,14 @@ local function run(world, config, ticks)
         if ticks and tick >= ticks and world.command then world.command("stop") end
     end
 
-    local real_print, real_open = print, io.open
+    local real_print = print
     print = function(...)
         local parts = {}
         for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
         table.insert(world.output, table.concat(parts, " "))
     end
-    io.open = function() return {close = function() end} end
     local ok, err = xpcall(function() dofile("init.lua") end, debug.traceback)
-    print, io.open = real_print, real_open
+    print = real_print
     if not ok then error(err, 0) end
 end
 
@@ -317,6 +327,88 @@ test("reports a worker error and can be restarted", function()
     run(world, nil, 100)
     equal(#world.inventory, 1, "items collected after restart")
 end)
+
+test("spaces in the spawn list don't matter", function()
+    local world = mock.new()
+    world.items = {[1] = herb(5), [2] = {name = "Blue Rock", x = 8, y = 0, z = 0}}
+    run(world, {global = {SpawnList = "Herb , Blue Rock,"}}, 50)
+    equal(#world.inventory, 2, "items collected")
+end)
+
+test("fills in missing settings without touching existing ones", function()
+    local world = mock.new()
+    local config = {testzone = {SpawnList = "Herb"}, global = {RetryWait = "7"}}
+    run(world, config, 5)
+    equal(config.global.RetryWait, "7", "RetryWait")
+    equal(config.global.GrabDistance, "18", "GrabDistance")
+    equal(config.global.SpawnList, "", "global SpawnList")
+end)
+
+test("starts with no [global] section", function()
+    local world = mock.new()
+    world.items = {[1] = herb(5)}
+    run(world, {testzone = {SpawnList = "Herb"}}, 20)
+    equal(#world.inventory, 1, "items collected")
+end)
+
+test("keeps changes another character made to the lists", function()
+    local world = mock.new()
+    local config = {global = {SpawnList = "Herb"}, testzone = {SpawnList = "Rock"}}
+    world.on_tick = function(tick)
+        if tick == 5 then
+            config.testzone.SpawnList = "Rock,Gem" -- the other character
+            world.command("add", "Blue", "Flower")
+        end
+        if tick == 6 then world.command("remove", "Rock") end
+    end
+    run(world, config, 10)
+    equal(config.testzone.SpawnList, "Gem,Blue Flower", "zone SpawnList")
+end)
+
+test("reports commands it can't carry out", function()
+    local world = mock.new()
+    world.on_tick = function(tick)
+        if tick == 5 then
+            world.command("ad", "Rock")
+            world.command("add")
+            world.read_only = true
+            world.command("addglobal", "Rock")
+        end
+    end
+    run(world, nil, 10)
+    check(world.printed("Unknown command"), "no message for an unknown command")
+    check(world.printed("Usage:"), "no usage message for a missing name")
+    check(world.printed("Could not save"), "no message for a failed save")
+    check(not world.printed("Added spawn"), "claimed to save a change it couldn't")
+end)
+
+-- The real INI functions only exist on Windows
+if jit and jit.os == "Windows" then
+    test("reads and writes a real INI file", function()
+        package.loaded["util.ini"] = nil
+        local ini = require("util.ini")
+        local path = os.getenv("TEMP") .. "\\gathering_test_" .. os.time() .. ".ini"
+        local file = assert(io.open(path, "w"))
+        file:write("; my notes\n[global]\nSpawnList=Glowing Globe\n\n[zone]\nSpawnList=\n")
+        file:close()
+
+        local long_list = ("Drop12539,"):rep(1000)
+        local ok, err = pcall(function()
+            equal(ini.read(path, "global", "SpawnList"), "Glowing Globe", "existing value")
+            equal(ini.read(path, "zone", "SpawnList"), "", "empty value")
+            equal(ini.read(path, "zone", "Other"), nil, "missing key")
+            check(ini.write(path, "zone", "SpawnList", long_list), "write failed")
+            equal(ini.read(path, "zone", "SpawnList"), long_list, "long value")
+            equal(ini.read(path, "global", "SpawnList"), "Glowing Globe", "untouched value")
+            check(not ini.write(path .. "\\missing\\x.ini", "a", "b", "c"), "impossible write succeeded")
+            local contents = assert(io.open(path))
+            check(contents:read("*a"):find("; my notes", 1, true), "comment was lost")
+            contents:close()
+        end)
+        os.remove(path)
+        if not ok then error(err, 0) end
+    end)
+end
 
 local failed = 0
 for _, case in ipairs(tests) do

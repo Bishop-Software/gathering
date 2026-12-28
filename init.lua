@@ -9,7 +9,6 @@ local version = "1.0.0"
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
-local spawn_config = {}
 local zone_spawns = {}
 local invalid_spawns = {} -- id -> time the skip ends
 local grab_failures = {}
@@ -38,36 +37,36 @@ local block_messages = {
     mesh = {state = "\ar No Navmesh", pause = "\ar No navmesh is loaded for this zone — gathering paused.\ax", resume = "\ag Navmesh loaded — resuming gathering.\ax"},
 }
 
-local function apply_config()
-    local grab_dist = tonumber(spawn_config.global.GrabDistance) or 18
+local function apply_settings()
+    local settings = fileUtils.load_settings()
+    local grab_dist = settings.GrabDistance
     if grab_dist > max_grab_distance then
         print("\ay GrabDistance is above the maximum, using: \aw", max_grab_distance)
         grab_dist = max_grab_distance
     end
     nav.set_grab_distance(grab_dist)
-    local wait_secs = tonumber(spawn_config.global.RetryWait) or 10
-    retry_wait = wait_secs * 1000
-    max_distance = tonumber(spawn_config.global.MaxDistance) or 0
+    retry_wait = settings.RetryWait * 1000
+    max_distance = settings.MaxDistance
 end
 
+-- Reads the lists from the file, so changes made by other characters are picked up too
 local function refresh_zone_spawns()
-    local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
-    local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
-    zone_spawns = utils.merge_tables(zone_spawn_table, global_spawn_table)
+    local global_list = fileUtils.load_spawns("global")
+    local zone_list = fileUtils.load_spawns(zone.ShortName())
+    zone_spawns = utils.merge_tables(zone_list, global_list)
     rescan = true
+    return global_list, zone_list
 end
 
 local function load_ini()
-    spawn_config = fileUtils.load_ini_file()
-    print("\ag Current global spawn list: \aw", spawn_config.global.SpawnList or "")
-    if spawn_config[zone.ShortName()] then
-        print("\ag Current zone spawn list: \aw", spawn_config[zone.ShortName()].SpawnList or "")
+    apply_settings()
+    local global_list, zone_list = refresh_zone_spawns()
+    print("\ag Current global spawn list: \aw", table.concat(global_list, ", "))
+    if #zone_list > 0 then
+        print("\ag Current zone spawn list: \aw", table.concat(zone_list, ", "))
     else
-        print("\ar No spawn configuration found for zone: \aw", zone.ShortName())
-        fileUtils.add_zone_if_missing(spawn_config, zone.ShortName())
+        print("\ay No spawns configured for zone: \aw", zone.ShortName())
     end
-    apply_config()
-    refresh_zone_spawns()
 end
 
 local function get_block_reason()
@@ -261,6 +260,13 @@ local function stop_handler()
     mq.unbind("/gather")
 end
 
+local list_commands = {
+    add = {change = fileUtils.add_spawn},
+    remove = {change = fileUtils.remove_spawn},
+    addglobal = {change = fileUtils.add_spawn, global = true},
+    removeglobal = {change = fileUtils.remove_spawn, global = true},
+}
+
 local function bind_gather(...)
     local arguments = {...}
     local command = table.remove(arguments, 1)
@@ -333,18 +339,16 @@ local function bind_gather(...)
     elseif command == "resume" then
         paused = false
         print("\ag Gathering resumed.\ax")
-    elseif command == "add" and spawn_name ~= "" then
-        spawn_config = fileUtils.add_spawn_to_config(spawn_config, zone.ShortName(), spawn_name)
-        refresh_zone_spawns()
-    elseif command == "remove" and spawn_name ~= "" then
-        spawn_config = fileUtils.remove_spawn_from_config(spawn_config, zone.ShortName(), spawn_name)
-        refresh_zone_spawns()
-    elseif command == "addglobal" and spawn_name ~= "" then
-        spawn_config = fileUtils.add_spawn_to_config(spawn_config, "global", spawn_name)
-        refresh_zone_spawns()
-    elseif command == "removeglobal" and spawn_name ~= "" then
-        spawn_config = fileUtils.remove_spawn_from_config(spawn_config, "global", spawn_name)
-        refresh_zone_spawns()
+    elseif list_commands[command] then
+        local list_command = list_commands[command]
+        if spawn_name == "" then
+            print("\ay Usage: \aw/gather " .. command .. " <name>")
+        else
+            list_command.change(list_command.global and "global" or zone.ShortName(), spawn_name)
+            refresh_zone_spawns()
+        end
+    else
+        print("\ar Unknown command: \aw" .. command .. "\ar. Use \aw/gather help\ar for the list.\ax")
     end
 end
 

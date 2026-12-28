@@ -61,10 +61,10 @@ Then begin gathering:
 
 ## Settings Configuration
 
-Settings are stored per server in your MQ2 config directory:
+Settings are stored per server in your MacroQuest config directory:
 
 ```text
-<MQ2Root>/config/gathering_<SERVER>.ini
+<MQRoot>/config/gathering_<SERVER>.ini
 ```
 
 The file is created automatically on first run. Spawn names are case-sensitive and match the in-game display name of the ground item. Any missing keys are added automatically with defaults on the next load.
@@ -84,6 +84,8 @@ SpawnList=Drop12539
 - **[zonename]** — spawns collected only in that zone (use the zone's short name)
 
 Both lists are merged when gathering starts. Changes made via `/gather add` and `/gather remove` are saved immediately and take effect on the next loop iteration without restarting.
+
+Characters on the same server share the file and can change it at the same time. A running character picks up another's changes when it zones or changes a list itself.
 
 ### Global Settings
 
@@ -108,9 +110,9 @@ This design ensures that you can pause, resume, or stop gathering at any time wi
 - **init.lua** — Main entry point, command handler, and gathering loop orchestration
 - **util/spawns.lua** — Spawn detection and item interaction logic
 - **util/navigation.lua** — Wrapper around MQ2Nav for movement and pathfinding
-- **util/fileutils.lua** — INI configuration file loading and saving
+- **util/fileutils.lua** — Settings and spawn lists
+- **util/ini.lua** — INI file access that is safe when several characters share a file
 - **util/utils.lua** — Helper functions for string/table manipulation
-- **lib/LIP.lua** — Third-party Lua INI parser (do not modify)
 
 ## How It Works
 
@@ -213,7 +215,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 ### Configuration not updating
 
 - Changes via `/gather add`/`remove` are saved to disk immediately
-- Verify your config file exists in `<MQ2Root>/config/gathering_<SERVER>.ini`
+- Verify your config file exists in `<MQRoot>/config/gathering_<SERVER>.ini`
 - Check file permissions if you're having trouble saving
 
 ## Development

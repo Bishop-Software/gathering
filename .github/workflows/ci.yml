@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           unzip -Z1 gathering.zip | tee contents.txt
-          for file in init.lua README.md LICENSE CHANGELOG.md lib/LIP.lua util/fileutils.lua util/navigation.lua util/spawns.lua util/utils.lua; do
+          for file in init.lua README.md LICENSE CHANGELOG.md util/fileutils.lua util/ini.lua util/navigation.lua util/spawns.lua util/utils.lua; do
             grep -qxF "gathering/$file" contents.txt || { echo "::error::$file is missing from the zip."; exit 1; }
           done
           if grep -E '^gathering/(tests|\.)' contents.txt; then
