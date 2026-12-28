@@ -1,6 +1,7 @@
 local mq = require("mq")
 local ground = mq.TLO.Ground
 local cursor = mq.TLO.Cursor
+local grab_timeout = 2000
 
 local spawns = {}
 
@@ -54,10 +55,35 @@ function spawns.get_closest_spawn(types, invalids, max_distance)
     return closest_spawn(types, invalids, max_distance or 0)
 end
 
+-- Returns the spawn, or nil if it no longer exists.
+-- ground.Search always returns an object, so the ID has to be checked to know whether it found anything.
+function spawns.get_spawn(id)
+    local spawn = ground.Search(tostring(id))
+    if spawn and spawn.ID() then return spawn end
+    return nil
+end
+
+function spawns.cursor_occupied()
+    return (cursor.ID() or 0) ~= 0
+end
+
+-- Yields to the main loop until condition() is true. Returns false on timeout.
+local function wait_until(condition, timeout_ms)
+    local deadline = mq.gettime() + timeout_ms
+    while not condition() do
+        if mq.gettime() >= deadline then return false end
+        coroutine.yield()
+    end
+    return true
+end
+
+-- Must be called from a coroutine with an empty cursor. Returns true only if an item reached the cursor.
 function spawns.grab_spawn(spawn)
     spawn.Grab()
-    mq.delay("1s")
-    if cursor.ID() then mq.cmd("/autoinventory") end
+    if not wait_until(spawns.cursor_occupied, grab_timeout) then return false end
+    mq.cmd("/autoinventory")
+    wait_until(function() return not spawns.cursor_occupied() end, grab_timeout)
+    return true
 end
 
 function spawns.get_spawn_list()
