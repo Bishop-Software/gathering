@@ -56,6 +56,7 @@ Then begin gathering:
 | `/gather status` | Show current state, active target, spawn list size, invalidated count, and session item totals |
 | `/gather invalidate` | Mark the current target spawn as unreachable and skip it |
 | `/gather clear` | Clear all skipped spawns |
+| `/gather reload` | Reload settings and spawn lists from the config file |
 | `/gather list` | Print all visible ground spawns in the current zone |
 | `/gather help` | Print the command list |
 
@@ -85,7 +86,7 @@ SpawnList=Drop12539
 
 Both lists are merged when gathering starts. Changes made via `/gather add` and `/gather remove` are saved immediately and take effect on the next loop iteration without restarting.
 
-Characters on the same server share the file and can change it at the same time. A running character picks up another's changes when it zones or changes a list itself.
+Characters on the same server share the file and can change it at the same time. A running character picks up another's changes when it zones, changes a list itself, or runs `/gather reload`. Use `/gather reload` after editing the file by hand, too.
 
 ### Global Settings
 

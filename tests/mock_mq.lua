@@ -16,6 +16,8 @@ function mock.new(options)
         combat_state = "ACTIVE",
         free_inventory = 5,
         cursor = nil,
+        grab_lag = 0,        -- ms before a grabbed item reaches the cursor
+        incoming = nil,      -- {name, at} of a grabbed item on its way
         inventory = {},
         nav_loaded = options.nav_loaded ~= false,
         nav_loadable = options.nav_loadable ~= false,
@@ -36,6 +38,13 @@ function mock.new(options)
     local function distance(item, use_z)
         local dx, dy, dz = item.x - world.me.x, item.y - world.me.y, use_z and item.z - world.me.z or 0
         return math.sqrt(dx * dx + dy * dy + dz * dz)
+    end
+
+    local function deliver()
+        if world.incoming and world.now >= world.incoming.at then
+            world.cursor = world.incoming.name
+            world.incoming = nil
+        end
     end
 
     -- Like the real TLO: always an object, whose members return nil if the item doesn't exist
@@ -59,7 +68,8 @@ function mock.new(options)
             Grab = member(function(item)
                 world.grabs = world.grabs + 1
                 if item.ungrabbable or world.cursor or distance(item, true) >= 20 then return false end
-                world.cursor = item.name
+                world.incoming = {name = item.name, at = world.now + world.grab_lag}
+                deliver()
                 world.items[id] = nil
                 return true
             end),
@@ -163,12 +173,17 @@ function mock.new(options)
         unbind = function() world.command = nil end,
         delay = function(ms, condition)
             if condition then
-                if not condition() then world.now = world.now + ms end
+                local deadline = world.now + ms
+                while not condition() and world.now < deadline do
+                    world.now = world.now + tick_ms
+                    deliver()
+                end
                 return
             end
             world.ticks = world.ticks + 1
             world.now = world.now + tick_ms
             if world.ticks > max_ticks then error("test ran too long; it never called /gather stop") end
+            deliver()
             move()
             if world.on_tick then world.on_tick(world.ticks) end
         end,

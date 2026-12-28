@@ -3,6 +3,7 @@ local navigation = require("util.navigation")
 local ground = mq.TLO.Ground
 local cursor = mq.TLO.Cursor
 local grab_timeout = 2000
+local awaiting_item = false -- an item was clicked and hasn't been put away yet
 
 local spawns = {}
 
@@ -89,11 +90,23 @@ end
 
 -- Must be called from a coroutine with an empty cursor. Returns true only if an item reached the cursor.
 function spawns.grab_spawn(spawn)
+    awaiting_item = true
     spawn.Grab()
-    if not wait_until(spawns.cursor_occupied, grab_timeout) then return false end
+    local grabbed = wait_until(spawns.cursor_occupied, grab_timeout)
+    awaiting_item = false
+    if not grabbed then return false end
     mq.cmd("/autoinventory")
     wait_until(function() return not spawns.cursor_occupied() end, grab_timeout)
     return true
+end
+
+-- Puts away an item that was still on its way to the cursor when the worker stopped.
+-- Called from the main loop's thread, after the worker's last resume.
+function spawns.finish_grab()
+    if not awaiting_item then return end
+    awaiting_item = false
+    mq.delay(grab_timeout, spawns.cursor_occupied)
+    if spawns.cursor_occupied() then mq.cmd("/autoinventory") end
 end
 
 function spawns.get_spawn_list()
