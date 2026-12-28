@@ -15,6 +15,10 @@ Download the zip from the [latest release](https://github.com/Bishop-Software/ga
 <MQRoot>/lua/gathering/
 ```
 
+### Upgrading
+
+Run `/gather stop` on every character, replace the `gathering` folder, then start the script again. Your config file is kept, because it is in a different folder. Check the [changelog](CHANGELOG.md) for anything else to do.
+
 ## Usage
 
 Start the plugin via:
@@ -36,7 +40,7 @@ Then begin gathering:
 | Command | Description |
 | --- | --- |
 | `/gather` | Start the gathering loop |
-| `/gather stop` | Stop gathering and unbind the command |
+| `/gather stop` | Stop gathering and end the script. Use `/lua run gathering` to start it again |
 | `/gather pause` | Pause gathering (stops movement and item grabbing, can be resumed) |
 | `/gather resume` | Resume gathering from paused state |
 
@@ -125,8 +129,8 @@ On each loop iteration the plugin:
 2. Navigates to it using MQ2Nav if outside grab range (`GrabDistance` units)
 3. If the item disappears mid-navigation (grabbed by someone else), navigation is cancelled immediately
 4. If the bot arrives but is still out of grab range, it retries with a tighter stop distance
-5. If still out of grab range after the retry, the spawn is marked invalid for the session
-6. Grabs the item, confirms it reached the cursor, and auto-inventories it; after 3 failed grabs the spawn is skipped for the session
+5. If still out of grab range after the retry, the spawn is skipped until you zone or use `/gather clear`
+6. Grabs the item, confirms it reached the cursor, and auto-inventories it; after 3 failed grabs the spawn is skipped until you zone or use `/gather clear`
 7. If an item has no path but others do, it is skipped for 3 minutes; if nothing has a path, the plugin keeps checking
 
 When no matching spawns are present the plugin waits `RetryWait` seconds before checking again. Changing the spawn list, `/gather clear`, or zoning makes it check right away.
@@ -163,6 +167,7 @@ The bot also pauses automatically in these situations, and resumes on its own wh
 
 ```text
 =========== Gathering Status ===========
+  Version:     1.1.1
   State:       Running
   Zone:        eastkarana
   Spawn list:  3 configured
@@ -173,6 +178,8 @@ The bot also pauses automatically in these situations, and resumes on its own wh
                Ancient Chest x2
 ========================================
 ```
+
+The state is `Running`, `Paused`, `Stopped`, or the reason for an automatic pause: `In Combat`, `Dead`, `Bags Full`, `Item On Cursor` or `No Navmesh`.
 
 Item counts reset when the script is reloaded or you start a new `/lua run gathering` session.
 
@@ -205,7 +212,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 ### Items aren't being picked up
 
 - Use `/gather list` to see if ground items are visible to the plugin
-- Verify spawn names in your config match the in-game item names exactly (case-sensitive)
+- Verify spawn names in your config match the names in `/gather list` exactly (case-sensitive). For names like `Drop12539/18`, `Drop12539` is enough
 - Use `/gather invalidate` if the plugin keeps trying the same unreachable spawn
 - Check the console output for "Going for spawn" messages to see what the plugin is targeting
 
@@ -223,7 +230,7 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 
 ## Development
 
-The tests run the real script against a mocked `mq` module, so they don't need EverQuest. Run them from the repository root with LuaJIT or Lua 5.1:
+The tests run the real script against a mocked `mq` module, so they don't need EverQuest. Run them from the repository root with LuaJIT, the Lua version MacroQuest uses:
 
 ```text
 luajit tests/run.lua
