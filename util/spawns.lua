@@ -1,5 +1,6 @@
 local mq = require("mq")
 local navigation = require("util.navigation")
+local utils = require("util.utils")
 local ground = mq.TLO.Ground
 local cursor = mq.TLO.Cursor
 local grab_timeout = 2000
@@ -24,14 +25,15 @@ end
 function spawns.get_closest_spawn(types, is_skipped, max_distance)
     local type_set = {}
     for _, t in ipairs(types) do
-        type_set[t] = true
+        type_set[utils.spawn_key(t)] = true
     end
 
     local candidates = {}
     for _, id in ipairs(get_spawn_ids('')) do
         if not is_skipped(id) then
             local spawn = ground.Search(id)
-            local name = spawn.DisplayName()
+            local display_name = spawn.DisplayName()
+            local name = display_name and utils.spawn_key(display_name)
             if name and type_set[name] then
                 local x, y, z = spawn.X(), spawn.Y(), spawn.Z()
                 local horizontal, distance = spawn.Distance(), spawn.Distance3D()
