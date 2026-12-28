@@ -365,6 +365,49 @@ test("keeps changes another character made to the lists", function()
     equal(config.testzone.SpawnList, "Gem,Blue Flower", "zone SpawnList")
 end)
 
+test("stopping during a pickup still stores the item", function()
+    local world = mock.new()
+    world.grab_lag = 500
+    world.items = {[1] = herb(5)}
+    world.on_tick = function(tick)
+        if tick == 5 then
+            check(world.incoming, "the pickup should still be in progress")
+            world.command("stop")
+        end
+    end
+    run(world)
+    equal(world.cursor, nil, "item on cursor")
+    equal(#world.inventory, 1, "items stored")
+end)
+
+test("stopping leaves the player's own cursor item alone", function()
+    local world = mock.new()
+    world.items = {[1] = herb(500)}
+    world.on_tick = function(tick)
+        if tick == 5 then
+            world.cursor = "Sword"
+            world.command("stop")
+        end
+    end
+    run(world)
+    equal(world.cursor, "Sword", "item on cursor")
+end)
+
+test("reload picks up settings and lists from the file", function()
+    local world = mock.new()
+    local config = {global = {SpawnList = "Herb", MaxDistance = "50"}}
+    world.items = {[1] = {name = "Rock", x = 100, y = 0, z = 0}}
+    world.on_tick = function(tick)
+        if tick == 5 then
+            config.global.MaxDistance = "0"
+            config.testzone = {SpawnList = "Rock"}
+            world.command("reload")
+        end
+    end
+    run(world, config, 60)
+    equal(#world.inventory, 1, "items collected")
+end)
+
 test("reports commands it can't carry out", function()
     local world = mock.new()
     world.on_tick = function(tick)

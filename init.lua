@@ -245,6 +245,7 @@ local function print_help()
     print("\aw    /gather status         \ag Show current gathering state")
     print("\aw    /gather invalidate     \ag Skip current spawn")
     print("\aw    /gather clear          \ag Clear skipped spawns")
+    print("\aw    /gather reload         \ag Reload settings and spawn lists")
     print("\aw    /gather list           \ag List all ground spawns")
     print("\aw    /gather help           \ag Show this help")
     print("\ag ========================================")
@@ -326,6 +327,9 @@ local function bind_gather(...)
             end
         end
         print("\ag ========================================")
+    elseif command == "reload" then
+        load_ini()
+        print("\ag Configuration reloaded.\ax")
     elseif command == "list" then
         spawns.get_spawn_list()
     elseif command == "stop" then
@@ -403,3 +407,4 @@ while not stopped do
     end
     mq.delay(1)
 end
+spawns.finish_grab()
