@@ -36,14 +36,15 @@ function fileutils.load_spawns(section)
     return utils.split(ini.read(fileutils.ini_file, section, "SpawnList"), ",")
 end
 
-local function index_of(list, value)
+local function index_of(list, spawn_name)
     for i, v in ipairs(list) do
-        if v == value then return i end
+        if utils.spawn_key(v) == spawn_name then return i end
     end
     return nil
 end
 
 function fileutils.add_spawn(section, spawn_name)
+    spawn_name = utils.spawn_key(spawn_name)
     local list = fileutils.load_spawns(section)
     if index_of(list, spawn_name) then
         print("\ar Spawn already exists in: \aw", section, "\ar configuration: \aw", spawn_name)
@@ -56,6 +57,7 @@ function fileutils.add_spawn(section, spawn_name)
 end
 
 function fileutils.remove_spawn(section, spawn_name)
+    spawn_name = utils.spawn_key(spawn_name)
     local list = fileutils.load_spawns(section)
     local index = index_of(list, spawn_name)
     if not index then

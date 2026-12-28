@@ -81,6 +81,8 @@ MaxDistance=0
 SpawnList=Drop12539
 ```
 
+Items that MacroQuest has no name for show up as `Drop12539/18`. The first number is the kind of item, and the second belongs to that one spawn. Use `Drop12539` or just `12539` to collect all of them.
+
 - **global** — spawns collected in every zone
 - **[zonename]** — spawns collected only in that zone (use the zone's short name)
 

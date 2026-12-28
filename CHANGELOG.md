@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1
+
+27 December 2026
+
+### Fixed
+
+- Items that MacroQuest has no name for, such as `Drop12539/18`, are now collected. The number after the slash belongs to that one item, so an entry like `Drop12539` never matched. `Drop12539`, `Drop12539/18` and `12539` now all match every item of that kind. Existing entries start working without changes.
+
 ## 1.1.0
 
 27 December 2026

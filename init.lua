@@ -4,9 +4,8 @@ local utils = require('util.utils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
 
-local version = "1.1.0"
+local version = "1.1.1"
 
-local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
 
 local zone_spawns = {}
@@ -215,8 +214,9 @@ local function collect_spawns_worker()
             rescan = false
             local closest_id = choose_spawn()
             local spawn = closest_id and spawns.get_spawn(closest_id)
-            if spawn then
-                local target = {id = closest_id, name = spawn.DisplayName()}
+            local name = spawn and spawn.DisplayName()
+            if name then
+                local target = {id = closest_id, name = utils.spawn_key(name)}
                 current_target = target
                 gather_spawn(target)
                 if current_target == target then current_target = nil end
@@ -370,10 +370,10 @@ local function setup()
 end
 
 -- Runs the worker until it next yields. An error stops gathering so /gather can restart it.
-local function resume_worker()
-    local ok, err = coroutine.resume(gather_coroutine)
+local function resume_worker(worker)
+    local ok, err = coroutine.resume(worker)
     if not ok then
-        print("\ar Gathering stopped by an error: \aw", debug.traceback(gather_coroutine, tostring(err)))
+        print("\ar Gathering stopped by an error: \aw", debug.traceback(worker, tostring(err)))
         print("\ay Use /gather to start again.\ax")
         gathering = false
         blocked_by = nil
@@ -403,7 +403,7 @@ while not stopped do
         print("\ag Zone changed, now gathering in: \aw", current_zone)
     end
     if gather_coroutine and coroutine.status(gather_coroutine) == "suspended" then
-        resume_worker()
+        resume_worker(gather_coroutine)
     end
     mq.delay(1)
 end

@@ -335,6 +335,48 @@ test("spaces in the spawn list don't matter", function()
     equal(#world.inventory, 2, "items collected")
 end)
 
+for _, entry in ipairs({"Drop12539", "Drop12539/18", "12539"}) do
+    test("the list entry " .. entry .. " matches every unnamed item of that kind", function()
+        local world = mock.new()
+        world.items = {
+            [18] = {name = "Drop12539/18", x = 5, y = 0, z = 0},
+            [19] = {name = "Drop12539/19", x = 8, y = 0, z = 0},
+            [20] = {name = "Drop125390/20", x = 9, y = 0, z = 0},
+            [21] = {name = "Drop01253/21", x = 9, y = 0, z = 0},
+        }
+        world.on_tick = function(tick)
+            if tick == 59 then world.command("status") end
+        end
+        run(world, {testzone = {SpawnList = entry}}, 60)
+        equal(#world.inventory, 2, "items collected")
+        check(world.items[20] and world.items[21], "collected a different item")
+        check(world.printed("Drop12539 \ag x 2"), "the items weren't counted together")
+    end)
+end
+
+test("short item numbers match MQ's padded names", function()
+    local world = mock.new()
+    world.items = {[3] = {name = "Drop00042/3", x = 5, y = 0, z = 0}}
+    run(world, {testzone = {SpawnList = "42"}}, 30)
+    equal(#world.inventory, 1, "items collected")
+end)
+
+test("add and remove treat the forms of an unnamed item as the same", function()
+    local world = mock.new()
+    local config = {testzone = {SpawnList = "Herb"}}
+    world.on_tick = function(tick)
+        if tick == 5 then
+            world.command("add", "Drop12539/18")
+            equal(config.testzone.SpawnList, "Herb,Drop12539", "after adding")
+            world.command("add", "12539")
+            equal(config.testzone.SpawnList, "Herb,Drop12539", "after adding again")
+            world.command("remove", "Drop12539/77")
+            equal(config.testzone.SpawnList, "Herb", "after removing")
+        end
+    end
+    run(world, config, 10)
+end)
+
 test("fills in missing settings without touching existing ones", function()
     local world = mock.new()
     local config = {testzone = {SpawnList = "Herb"}, global = {RetryWait = "7"}}
@@ -426,7 +468,8 @@ test("reports commands it can't carry out", function()
 end)
 
 -- The real INI functions only exist on Windows
-if jit and jit.os == "Windows" then
+local has_jit, jit = pcall(require, "jit")
+if has_jit and jit.os == "Windows" then
     test("reads and writes a real INI file", function()
         package.loaded["util.ini"] = nil
         local ini = require("util.ini")

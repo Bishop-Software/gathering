@@ -14,6 +14,14 @@ function utils.split(input, delimiter)
     return result
 end
 
+-- MQ calls an item it has no name for "Drop<item number>/<number of that one spawn>".
+-- Reduces "Drop12539/18", "Drop12539" and "12539" to "Drop12539"; other names are returned unchanged.
+function utils.spawn_key(name)
+    local number = name:match("^Drop(%d+)$") or name:match("^Drop(%d+)/%d+$") or name:match("^(%d+)$")
+    if number then return ("Drop%05d"):format(tonumber(number)) end
+    return name
+end
+
 function utils.merge_tables(t1, t2)
     local result = {}
     for _, v in ipairs(t1) do table.insert(result, v) end
