@@ -9,7 +9,7 @@ A Lua plugin for [MacroQuest](https://macroquest.org/) that automatically finds,
 
 ## Installation
 
-Copy the `gathering` folder into your MQ Lua directory:
+Download the zip from the [latest release](https://github.com/Bishop-Software/gathering/releases/latest) and copy its `gathering` folder into your MQ Lua directory:
 
 ```text
 <MQRoot>/lua/gathering/
@@ -212,6 +212,20 @@ This helps you monitor what the plugin is doing and diagnose any navigation or s
 - Changes via `/gather add`/`remove` are saved to disk immediately
 - Verify your config file exists in `<MQ2Root>/config/gathering_<SERVER>.ini`
 - Check file permissions if you're having trouble saving
+
+## Branches and Releases
+
+- **develop** — the default branch. Start `feature/*` and `fix/*` branches here and open pull requests back to it.
+- **main** — released code only. Every merge into it publishes a release.
+
+To release:
+
+1. Create `release/x.y.z` from `develop`.
+2. Set `version` in `init.lua` and add a `## x.y.z` section to `CHANGELOG.md`. That section becomes the release notes.
+3. Open a pull request to `main` and merge it with a merge commit. GitHub Actions tags `vx.y.z` and publishes the zip.
+4. Open a pull request from `main` to `develop` and merge it with a merge commit.
+
+For an urgent fix, do the same from a `hotfix/x.y.z` branch created from `main`.
 
 ## License
 
