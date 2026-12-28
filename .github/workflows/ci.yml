@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+# Branch protection requires these jobs by name: update it if you rename one.
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same Lua that MacroQuest embeds
+      - name: Install LuaJIT
+        run: sudo apt-get update && sudo apt-get install -y luajit
+
+      - name: Check syntax
+        run: |
+          set -euo pipefail
+          git ls-files '*.lua' | while read -r file; do
+            echo "$file"
+            luajit -bl "$file" > /dev/null
+          done
+
+      - name: Run tests
+        if: hashFiles('tests/run.lua') != ''
+        run: luajit tests/run.lua
+
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the zip
+        run: git archive --format=zip --prefix=gathering/ -o gathering.zip HEAD
+
+      - name: Check its contents
+        run: |
+          set -euo pipefail
+          unzip -Z1 gathering.zip | tee contents.txt
+          for file in init.lua README.md LICENSE CHANGELOG.md util/fileutils.lua util/ini.lua util/navigation.lua util/spawns.lua util/utils.lua; do
+            grep -qxF "gathering/$file" contents.txt || { echo "::error::$file is missing from the zip."; exit 1; }
+          done
+          if grep -E '^gathering/(tests|\.)' contents.txt; then
+            echo "::error::Development files are in the zip."
+            exit 1
+          fi
+
+      # Catches a forgotten version bump or changelog entry before the merge, not after it
+      - name: Check the version and release notes
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: bash .github/release-info.sh

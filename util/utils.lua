@@ -1,5 +1,6 @@
 local utils = {}
 
+-- Splits on the delimiter, trimming spaces around each part and dropping empty ones
 function utils.split(input, delimiter)
     if input == nil or input == "" then
         return {}
@@ -7,7 +8,8 @@ function utils.split(input, delimiter)
     local result = {}
     local regex = ("([^%s]+)"):format(delimiter)
     for each in input:gmatch(regex) do
-        table.insert(result, each)
+        local trimmed = each:match("^%s*(.-)%s*$")
+        if trimmed ~= "" then table.insert(result, trimmed) end
     end
     return result
 end
