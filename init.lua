@@ -4,7 +4,7 @@ local utils = require('util.utils')
 local nav = require('util.navigation')
 local spawns = require('util.spawns')
 
-local version = "1.0.0"
+local version = "1.1.0"
 
 local ground = mq.TLO.Ground
 local zone = mq.TLO.Zone
