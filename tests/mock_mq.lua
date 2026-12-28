@@ -48,8 +48,8 @@ function mock.new(options)
     end
 
     -- Like the real TLO: always an object, whose members return nil if the item doesn't exist
-    local function ground_item(id)
-        id = tonumber(id)
+    local function ground_item(search)
+        local id = assert(tonumber(search), "the mock only finds items by ID")
         local function member(get)
             return function()
                 local item = world.items[id]

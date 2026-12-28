@@ -468,7 +468,8 @@ test("reports commands it can't carry out", function()
 end)
 
 -- The real INI functions only exist on Windows
-if jit and jit.os == "Windows" then
+local has_jit, jit = pcall(require, "jit")
+if has_jit and jit.os == "Windows" then
     test("reads and writes a real INI file", function()
         package.loaded["util.ini"] = nil
         local ini = require("util.ini")

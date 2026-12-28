@@ -32,8 +32,8 @@ function spawns.get_closest_spawn(types, is_skipped, max_distance)
     for _, id in ipairs(get_spawn_ids('')) do
         if not is_skipped(id) then
             local spawn = ground.Search(id)
-            local name = spawn.DisplayName()
-            name = name and utils.spawn_key(name)
+            local display_name = spawn.DisplayName()
+            local name = display_name and utils.spawn_key(display_name)
             if name and type_set[name] then
                 local x, y, z = spawn.X(), spawn.Y(), spawn.Z()
                 local horizontal, distance = spawn.Distance(), spawn.Distance3D()
