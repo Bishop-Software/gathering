@@ -103,6 +103,7 @@ local blockers = {
     {"death", function(w, on) w.dead = on end},
     {"full bags", function(w, on) w.free_inventory = on and 0 or 5 end},
     {"an item on the cursor", function(w, on) w.cursor = on and "Sword" or nil end},
+    {"a missing navmesh", function(w, on) w.mesh_loaded = not on end},
 }
 for _, blocker in ipairs(blockers) do
     local name, set = blocker[1], blocker[2]
@@ -172,13 +173,119 @@ test("caps GrabDistance below the click limit", function()
     equal(#world.inventory, 1, "items collected")
 end)
 
-test("skips an item with no path", function()
+-- Records the x position of each run's destination
+local function record_runs(world)
+    local runs = {}
+    local last = 0
+    world.on_tick = function()
+        if world.nav_starts > last then
+            last = world.nav_starts
+            table.insert(runs, world.nav_target and world.nav_target.x)
+        end
+    end
+    return runs
+end
+
+test("prefers the shorter run over the shorter straight line", function()
+    local world = mock.new()
+    world.items = {[1] = herb(50, {path_length = 600}), [2] = herb(-80)}
+    local runs = record_runs(world)
+    run(world, nil, 100)
+    equal(runs[1], -80, "first destination")
+    equal(#world.inventory, 2, "items collected")
+end)
+
+test("takes height into account", function()
+    local world = mock.new()
+    world.items = {[1] = herb(30, {z = 300}), [2] = herb(-100)}
+    local runs = record_runs(world)
+    run(world, nil, 150)
+    equal(runs[1], -100, "first destination")
+end)
+
+test("doesn't pathfind to items that can't be closer", function()
+    local world = mock.new()
+    for id = 1, 20 do world.items[id] = herb(id * 100) end
+    run(world, nil, 2)
+    equal(world.pathfinds, 1, "pathfinds in the first scan")
+end)
+
+test("survives an item vanishing during a scan", function()
+    local world = mock.new()
+    world.items = {[1] = herb(100), [2] = herb(200)}
+    local search = world.mq.TLO.Ground.Search
+    world.mq.TLO.Ground.Search = function(id)
+        local spawn = search(id)
+        local name = spawn.DisplayName
+        spawn.DisplayName = function()
+            local result = name()
+            if tonumber(id) == 1 then world.items[1] = nil end
+            return result
+        end
+        return spawn
+    end
+    run(world, nil, 100)
+    check(not world.printed("stopped by an error"), "worker crashed")
+    equal(#world.inventory, 1, "items collected")
+end)
+
+test("grabs an item in reach without pathfinding", function()
+    local world = mock.new()
+    world.no_path = true
+    world.items = {[1] = herb(5)}
+    run(world, nil, 20)
+    equal(#world.inventory, 1, "items collected")
+    equal(world.pathfinds, 0, "pathfinds")
+end)
+
+test("skips an unreachable item for 3 minutes, then retries it", function()
+    local world = mock.new()
+    world.items = {[1] = herb(50, {path_length = -1}), [2] = herb(-100)}
+    world.on_tick = function(tick)
+        if tick == 100 then
+            equal(#world.inventory, 1, "items collected while one is unreachable")
+            check(world.printed("skipping it for now"), "no message for the skipped item")
+            world.items[1].path_length = nil
+        end
+        if tick * 50 == 170000 then equal(#world.inventory, 1, "items collected before the skip ended") end
+    end
+    run(world, nil, 4000)
+    equal(#world.inventory, 2, "items collected after the skip ended")
+end)
+
+test("keeps checking, without skipping, when nothing is reachable", function()
     local world = mock.new()
     world.no_path = true
     world.items = {[1] = herb(100)}
-    run(world, nil, 50)
-    equal(world.nav_starts, 0, "runs started")
-    check(world.printed("Unable to navigate"), "no message for the skipped item")
+    world.on_tick = function(tick)
+        if tick == 100 then
+            equal(world.nav_starts, 0, "runs started")
+            check(world.printed("No path from here"), "no message")
+            world.no_path = false
+        end
+    end
+    run(world, nil, 300)
+    equal(#world.inventory, 1, "items collected once reachable")
+end)
+
+test("waits RetryWait seconds between scans", function()
+    local world = mock.new()
+    world.on_tick = function(tick)
+        if tick == 10 then world.items = {[1] = herb(5)} end
+        if tick == 95 then equal(world.grabs, 0, "grabs before 5 seconds") end
+    end
+    run(world, {global = {SpawnList = "Herb", RetryWait = 5}}, 110)
+    equal(#world.inventory, 1, "items collected after 5 seconds")
+end)
+
+test("adding a spawn ends the wait early", function()
+    local world = mock.new()
+    world.items = {[1] = {name = "Rock", x = 5, y = 0, z = 0}}
+    world.on_tick = function(tick)
+        if tick == 10 then world.command("add", "Rock") end
+    end
+    run(world, nil, 20)
+    equal(#world.inventory, 1, "items collected")
 end)
 
 test("loads MQ2Nav when it isn't loaded", function()

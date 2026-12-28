@@ -11,7 +11,7 @@ local zone = mq.TLO.Zone
 
 local spawn_config = {}
 local zone_spawns = {}
-local invalid_spawns = {}
+local invalid_spawns = {} -- id -> time the skip ends
 local grab_failures = {}
 local current_target = nil -- {id, name} of the spawn being gathered; cleared to abandon it
 local stopped = false
@@ -19,19 +19,23 @@ local paused = false
 local blocked_by = nil -- key into block_messages while auto-paused
 local gathering = false
 local session_counts = {}
-local retry_wait = 200
+local retry_wait = 10000 -- ms
+local rescan = false -- set to end the wait between scans early
+local no_path_announced = false
 local max_distance = 0
 local gather_coroutine = nil
 local current_zone = nil
 
 local max_grab_distance = 19 -- MQ refuses to click ground items 20 or more units away
 local max_grab_failures = 3
+local unreachable_skip_time = 3 * 60 * 1000 -- ms
 
 local block_messages = {
     dead = {state = "\ar Dead", pause = "\ar You are dead — gathering paused.\ax", resume = "\ag No longer dead — resuming gathering.\ax"},
     combat = {state = "\ar In Combat", pause = "\ar In combat — gathering paused.\ax", resume = "\ag Combat ended — resuming gathering.\ax"},
     bags = {state = "\ay Bags Full", pause = "\ar Bags full — gathering paused until inventory space is available.\ax", resume = "\ag Inventory space available — resuming gathering.\ax"},
     cursor = {state = "\ay Item On Cursor", pause = "\ar Item on cursor — gathering paused until it is cleared.\ax", resume = "\ag Cursor cleared — resuming gathering.\ax"},
+    mesh = {state = "\ar No Navmesh", pause = "\ar No navmesh is loaded for this zone — gathering paused.\ax", resume = "\ag Navmesh loaded — resuming gathering.\ax"},
 }
 
 local function apply_config()
@@ -42,7 +46,7 @@ local function apply_config()
     end
     nav.set_grab_distance(grab_dist)
     local wait_secs = tonumber(spawn_config.global.RetryWait) or 10
-    retry_wait = wait_secs * 20
+    retry_wait = wait_secs * 1000
     max_distance = tonumber(spawn_config.global.MaxDistance) or 0
 end
 
@@ -50,6 +54,7 @@ local function refresh_zone_spawns()
     local global_spawn_table = utils.split(spawn_config.global.SpawnList, ",") or {}
     local zone_spawn_table = utils.split(spawn_config[zone.ShortName()].SpawnList, ",") or {}
     zone_spawns = utils.merge_tables(zone_spawn_table, global_spawn_table)
+    rescan = true
 end
 
 local function load_ini()
@@ -71,6 +76,7 @@ local function get_block_reason()
     if mq.TLO.Me.Combat() or mq.TLO.Me.CombatState() == "COMBAT" then return "combat" end
     if mq.TLO.Me.FreeInventory() == 0 then return "bags" end
     if spawns.cursor_occupied() then return "cursor" end
+    if not nav.mesh_loaded() then return "mesh" end
     return nil
 end
 
@@ -89,9 +95,15 @@ local function is_blocked()
     return reason ~= nil
 end
 
-local function skip_spawn(id)
-    invalid_spawns[id] = true
+-- Skips a spawn for duration ms, or until zoning or /gather clear if omitted
+local function skip_spawn(id, duration)
+    invalid_spawns[id] = duration and mq.gettime() + duration or math.huge
     grab_failures[id] = nil
+end
+
+local function is_skipped(id)
+    local skipped_until = invalid_spawns[id]
+    return skipped_until ~= nil and mq.gettime() < skipped_until
 end
 
 local function grab_target(target, spawn)
@@ -161,7 +173,7 @@ local function gather_spawn(target)
             skip_spawn(target.id)
             print("\ar Can't get close enough to grab, skipping: \aw", target.name)
         elseif reason == "no_path" then
-            skip_spawn(target.id)
+            skip_spawn(target.id, unreachable_skip_time)
             print("\ar Unable to navigate to ground spawn: \aw", target.name)
         elseif reason == "gone" then
             print("\ay Spawn is gone: \aw", target.name)
@@ -171,13 +183,38 @@ local function gather_spawn(target)
     if spawn then grab_target(target, spawn) end
 end
 
+-- Returns the ID of the next spawn to gather, or nil if there is none
+local function choose_spawn()
+    local id, unreachable = spawns.get_closest_spawn(zone_spawns, is_skipped, max_distance)
+    if id then
+        no_path_announced = false
+        for _, spawn in ipairs(unreachable) do
+            skip_spawn(spawn.id, unreachable_skip_time)
+            print("\ay No path to spawn, skipping it for now: \aw", spawn.name)
+        end
+    elseif #unreachable > 0 and not no_path_announced then
+        -- Nothing is reachable, so the character may be standing off the navmesh: don't blame the spawns
+        no_path_announced = true
+        print("\ar No path from here to any matching spawn — will keep checking.\ax")
+    end
+    return id
+end
+
+local function wait_for_rescan()
+    local deadline = mq.gettime() + retry_wait
+    repeat
+        coroutine.yield()
+    until mq.gettime() >= deadline or rescan or paused or stopped or not gathering or is_blocked()
+end
+
 local function collect_spawns_worker()
     while gathering and not stopped do
         -- Navigation can take a moment to stop, and a new path can't start until it has
         if paused or is_blocked() or nav.nav_active() then
             coroutine.yield()
         else
-            local closest_id = spawns.get_closest_spawn(zone_spawns, invalid_spawns, max_distance)
+            rescan = false
+            local closest_id = choose_spawn()
             local spawn = closest_id and spawns.get_spawn(closest_id)
             if spawn then
                 local target = {id = closest_id, name = spawn.DisplayName()}
@@ -186,11 +223,7 @@ local function collect_spawns_worker()
                 if current_target == target then current_target = nil end
                 coroutine.yield()
             else
-                -- No spawn found, wait before retrying
-                for _ = 1, retry_wait do
-                    if not gathering or stopped or paused then break end
-                    coroutine.yield()
-                end
+                wait_for_rescan()
             end
         end
     end
@@ -254,6 +287,7 @@ local function bind_gather(...)
     elseif command == "clear" then
         invalid_spawns = {}
         grab_failures = {}
+        rescan = true
         print("\ag Invalid spawns cleared.\ax")
     elseif command == "status" then
         local state = gathering and (paused and "\ay Paused" or blocked_by and block_messages[blocked_by].state or "\ag Running") or "\ar Stopped"
@@ -263,8 +297,10 @@ local function bind_gather(...)
         print("\ay  Zone:        \aw", current_zone)
         print("\ay  Spawn list:  \aw", #zone_spawns, "configured")
         local invalid_count = 0
-        for _ in pairs(invalid_spawns) do invalid_count = invalid_count + 1 end
-        print("\ay  Invalidated: \aw", invalid_count, "skipped this session")
+        for id in pairs(invalid_spawns) do
+            if is_skipped(id) then invalid_count = invalid_count + 1 end
+        end
+        print("\ay  Invalidated: \aw", invalid_count, "currently skipped")
         if current_target then
             local spawn = spawns.get_spawn(current_target.id)
             local dist = spawn and spawn.Distance3D()
@@ -352,6 +388,7 @@ while not stopped do
         current_zone = new_zone
         invalid_spawns = {}
         grab_failures = {}
+        no_path_announced = false
         current_target = nil
         nav.stop()
         load_ini()

@@ -21,9 +21,26 @@ function navigation.nav_active()
     return nav ~= nil and nav.Active() == true
 end
 
+function navigation.mesh_loaded()
+    local nav = nav_tlo()
+    return nav ~= nil and nav.MeshLoaded() == true
+end
+
+local function format_coordinates(X, Y, Z)
+    return string.format("%.4f %.4f %.4f", X, Y, Z)
+end
+
+-- Length of the run to a location, or nil if there is no path
+function navigation.path_length(X, Y, Z)
+    local nav = nav_tlo()
+    local length = nav and nav.PathLength("locxyz " .. format_coordinates(X, Y, Z))()
+    if length and length >= 0 then return length end
+    return nil
+end
+
 function navigation.navigate(X, Y, Z, distance)
     distance = distance or grab_distance
-    local coordinates = string.format("%.4f %.4f %.4f", X, Y, Z)
+    local coordinates = format_coordinates(X, Y, Z)
     local nav = nav_tlo()
     if nav and not nav.Active() and nav.PathExists(string.format("locxyz %s", coordinates))() then
         mq.cmdf("/squelch /nav locxyz %s | distance=%s", coordinates, distance)
